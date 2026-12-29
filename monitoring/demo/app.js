@@ -6,7 +6,7 @@ const TH = {
   motorcycle: 'มอเตอร์ไซค์', car: 'รถยนต์', pickup: 'รถกระบะ', truck_10w: 'รถสิบล้อ', farm_vehicle: 'รถเกษตร', land: 'ที่ดิน', housing: 'ที่อยู่อาศัย',
   income_inflation: 'แจ้งรายได้สูงเกินจริง', occupation_fabrication: 'แจ้งอาชีพเท็จ', document_forgery: 'เอกสารปลอม', collateral_overvaluation: 'ราคาประเมินเกินจริง',
   condition_misrepresentation: 'ปิดบังสภาพทรัพย์', double_pledge: 'ใช้ทรัพย์เดียวยื่นหลายสาขา', ownership_fraud: 'ไม่ใช่เจ้าของจริง', identity_misuse: 'ใช้ตัวตนผู้อื่น', nominee_borrower: 'กู้แทนผู้อื่น', debt_concealment: 'ปิดบังหนี้เดิม',
-  loan_stacking: 'กู้ซ้อนหลายสาขา', appraiser_collusion: 'ผู้ประเมินร่วมมือ', employer_collusion: 'นายจ้างร่วมมือ', staged_income: 'สร้างประวัติรายได้ล่วงหน้า',
+  loan_stacking: 'กู้ซ้อนหลายสาขา', appraiser_collusion: 'ผู้ประเมินร่วมมือ', employer_collusion: 'นายจ้างร่วมมือ', staged_income: 'สร้างประวัติรายได้ล่วงหน้า', strategic_default: 'ตั้งใจจ่ายไม่กี่งวดแล้วทิ้งหนี้',
   ltv_high: 'LTV สูง', dsr_high: 'DSR สูง', tamper_high: 'เอกสารมีร่องรอยแก้ไข', appraisal_gap: 'ราคาประเมินสูงกว่าราคากลาง', new_job: 'เพิ่งเริ่มงาน', informal_income: 'รายได้ไม่ประจำ',
   chk_credit_bureau: 'เครดิตบูโรไม่ผ่าน', chk_internal_duplicate_search: 'พบใบสมัครซ้ำ', chk_registry_lookup: 'ทะเบียนทรัพย์ไม่ตรง', chk_identity_check: 'ยืนยันตัวตนไม่ผ่าน',
   chk_employer_callback: 'นายจ้างไม่ยืนยัน', chk_income_crosscheck: 'รายได้ไม่สอดคล้อง', chk_second_appraisal: 'ประเมินซ้ำไม่ผ่าน', chk_field_visit: 'ลงพื้นที่ไม่ผ่าน',
@@ -14,6 +14,7 @@ const TH = {
   fraud_approved: 'ทุจริตผ่านอนุมัติ', fraud_blocked: 'ทุจริตถูกบล็อก', good_approved: 'สุจริตผ่านอนุมัติ', good_rejected: 'สุจริตถูกปฏิเสธ' };
 // คำแปลรหัสเหตุผลจาก simulation/loansim/codes.py
 Object.assign(TH, {
+ "REPAYMENT_RISK": "มีความเสี่ยงสูงที่จะไม่ชำระหนี้คืน",
  "LTV_OVER_LIMIT": "วงเงินต่อมูลค่าหลักประกันเกินเกณฑ์",
  "DSR_OVER_LIMIT": "ภาระหนี้ต่อรายได้เกินเกณฑ์",
  "RESIDUAL_INCOME_LOW": "เงินเหลือหลังชำระหนี้ไม่พอดำรงชีพ",
@@ -121,6 +122,7 @@ function honest(known) {
 }
 let V = [];
 function draw() {
+  if ($('live').hidden) return;   // วาดใหม่เมื่อกลับมาหน้านี้
   V = view();
   { const g = V.filter(r => !r.fraud); honest(g.length > 0 && g.every(r => 'el' in r)); }
   const m = M.map(x => x.f(V)), T = meta.totals || {};
@@ -491,7 +493,36 @@ function drawCases() {
 $('col').insertAdjacentHTML('beforeend', COLS.map(c => `<option value="${c}">${TH[c]}</option>`).join(''));
 for (const i of ['win', 'col', 'min', 'phi', 'by', 'side2', 'pby']) $(i).onchange = draw;
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'อัปเดตต่อ' : 'พักหน้าจอ'; $('pause').setAttribute('aria-pressed', paused); chrome(); };
-const ro = new ResizeObserver(() => { if (rows.length) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawWr(); drawPoints(); drawProgress(); drawPaths(); } });
+const ro = new ResizeObserver(() => { if (rows.length && !$('live').hidden) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawWr(); drawPoints(); drawProgress(); drawPaths(); } });
 ro.observe($('wr')); ro.observe(svg);
+
+/* ---------- เมนูรายงาน (ไม่มีไฟล์รายงานก็ไม่แสดงเมนู) ---------- */
+let reports = [];
+const thDate = d => new Date(d + 'T12:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+const cur = (el, on) => on ? el.setAttribute('aria-current', 'page') : el.removeAttribute('aria-current');
+function route() {
+  const id = decodeURIComponent(location.hash.slice(1)), rep = reports.length > 0 && (id === 'reports' || reports.some(r => r.id === id));
+  const back = $('live').hidden && !rep;
+  $('rep').hidden = !rep; $('live').hidden = rep;
+  cur($('nlive'), !rep); cur($('nrep'), rep);
+  if (back && rows.length) draw();
+  if (!rep) return;
+  const r = reports.find(x => x.id === id) || reports[0];   // จอกว้างเปิดฉบับแรกให้เลย จอแคบแสดงรายการก่อน
+  $('rep').classList.toggle('open', id !== 'reports');
+  for (const a of $('rlist').querySelectorAll('a')) cur(a, a.hash === '#' + r.id);
+  $('rdate').textContent = `อัปเดต ${thDate(r.date)} · ข้อมูลสังเคราะห์`;
+  if ($('rframe').dataset.id !== r.id) {
+    const f = $('rframe').cloneNode(); f.dataset.id = r.id; f.title = r.title;   // iframe ใหม่ ไม่เพิ่มประวัติปุ่มย้อนกลับ
+    f.src = `reports/${r.id}.html` + (document.documentElement.dataset.theme ? '#' + document.documentElement.dataset.theme : '');
+    $('rframe').replaceWith(f);
+  }
+}
+fetch('reports/index.json').then(x => x.ok ? x.json() : []).then(list => {
+  reports = list; $('nrep').hidden = !list.length; $('nrn').textContent = list.length;
+  $('rlist').innerHTML = [...new Set(list.map(r => r.group))].map(g => `<h2>${esc(g)}</h2>` + list.filter(r => r.group === g).map(r => `<a href="#${esc(r.id)}">${esc(r.title)}<small>อัปเดต ${thDate(r.date)}</small></a>`).join('')).join('');
+  route();
+}).catch(() => {});
+addEventListener('hashchange', route);
+route();
 pull();
 }

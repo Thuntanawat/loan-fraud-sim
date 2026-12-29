@@ -13,6 +13,7 @@
 | [`knowledge/`](knowledge/README.md) | ฐานข้อมูลเก็บผลทุกเคส และการส่งออกไปทำ risk score |
 | [`analysis/`](analysis/README.md) | วิเคราะห์ทุจริตที่ผ่าน ทุจริตที่ถูกกัน และสุจริตที่ถูกสงสัย |
 | [`monitoring/`](monitoring/README.md) | หน้าเฝ้าดู และ network graph ของปัจจัย |
+| [`history/`](history/README.md) | ผลและฐานข้อมูลของทุกรอบ และวิธีเก็บรอบใหม่ต่อท้าย |
 
 รูปแบบข้อมูลที่ใช้ร่วมกันอยู่ใน [`DATA_FORMAT.md`](DATA_FORMAT.md)
 
@@ -32,4 +33,4 @@ python3 server.py --db /var/tmp/run-001/knowledge.db                            
 
 GitHub Pages แสดงได้เฉพาะหน้าเว็บ การรัน Agent ตลอด 24 ชั่วโมงต้องใช้ server ดูวิธีใน [`agents/README.md`](agents/README.md)
 
-ฐานข้อมูลผลรัน (`*.db`) และ `simulation/runs/` ไม่ได้เก็บใน repository เพราะไฟล์ใหญ่ สร้างใหม่ได้จากโค้ด
+สถิติของทุกรอบที่เคยรันอยู่ใน [`history/`](history/README.md) ฐานข้อมูลเก็บแบบบีบอัด

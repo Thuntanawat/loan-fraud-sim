@@ -10,16 +10,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA_SQL = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 3  # PRAGMA user_version
+SCHEMA_VERSION = 4  # PRAGMA user_version
 BKK = timezone(timedelta(hours=7))
-HIDDEN_PREFIXES = ("truth_", "kn_")
+HIDDEN_PREFIXES = ("truth_", "kn_", "post_")
 # Keys that must never appear in a record the officer can see.
 TRUTH_KEYS = {
     "is_fraud", "fraud_types", "manipulations", "intensity", "case_id", "strategy_id", "winner",
-    "loss_exposure_thb", "eligible_on_truth", "tactics", "customer_agent", "customer_agent_version", "episode_no", "attempt_no",
+    "loss_exposure_thb", "eligible_on_truth", "tactics",
+    "would_default", "default_type", "credit_loss_thb", "kept_thb", "profit_thb", "customer_agent", "customer_agent_version", "episode_no", "attempt_no",
 }
-# Default share of finished cases stored in full when sampling is on. Successful frauds are always kept.
-DEFAULT_KEEP = {"fraud_approved": 1.0, "fraud_blocked": 0.2, "good_rejected": 0.2, "good_approved": 0.05}
+# Default share of finished cases stored in full when sampling is on. Successful frauds and approved loans
+# that went bad are always kept; "defaulted" overrides the share of the result.
+DEFAULT_KEEP = {"defaulted": 1.0, "fraud_approved": 1.0, "fraud_blocked": 0.2, "good_rejected": 0.2, "good_approved": 0.05}
 
 APPLICATION = {
     "application_id": "application_id", "submitted_at": "submitted_at", "branch_id": "branch_id",
@@ -31,6 +33,9 @@ APPLICATION = {
     "applicant.declared_monthly_income": "declared_monthly_income",
     "applicant.declared_monthly_debt": "declared_monthly_debt",
     "applicant.phone_hash": "phone_hash", "applicant.address_hash": "address_hash",
+    "applicant.household_size": "household_size",
+    "applicant.declared_monthly_expenses": "declared_monthly_expenses",
+    "applicant.months_at_address": "months_at_address",
     "collateral.collateral_id": "collateral_id", "collateral.type": "collateral_type",
     "collateral.registration_no": "registration_no", "collateral.province": "collateral_province",
     "collateral.declared_owner_national_id": "declared_owner_national_id",
@@ -42,6 +47,9 @@ APPLICATION = {
     "loan.purpose": "purpose", "loan.requested_amount": "requested_amount",
     "loan.term_months": "term_months", "loan.annual_rate": "annual_rate",
     "loan.upfront_fees": "upfront_fees", "loan.monthly_installment": "monthly_installment",
+    "economy.phase": "economy_phase", "economy.recession": "recession",
+    "economy.income_index": "income_index", "economy.cost_index": "cost_index",
+    "economy.fuel_index": "fuel_index", "economy.aid_per_adult": "aid_per_adult",
 }
 DOCUMENT = {
     "document_id": "document_id", "doc_type": "doc_type", "issuer": "issuer",
@@ -62,7 +70,7 @@ DECISION = {
     "metrics.collateral_value_used": "collateral_value_used",
     "requested_checks": "requested_checks", "approved_amount": "approved_amount",
     "fraud_score": "fraud_score", "score_threshold": "score_threshold", "top_features": "top_features",
-    "requested_documents": "requested_documents",
+    "requested_documents": "requested_documents", "metrics.cash_surplus_ratio": "cash_surplus_ratio",
 }
 REASON = {k: k for k in ("code", "effect", "message_th", "metric", "value", "threshold", "config_key")}
 TRUTH = {
@@ -72,7 +80,23 @@ TRUTH = {
     "true_monthly_income": "true_monthly_income", "true_occupation": "true_occupation",
     "true_monthly_debt": "true_monthly_debt", "true_collateral_value": "true_collateral_value",
     "true_owner": "true_owner", "true_lien": "true_lien", "tactics": "tactics",
+    "true_monthly_expenses": "true_monthly_expenses", "true_household_aid": "true_household_aid",
+    "true_income_shock": "true_income_shock", "true_financial_pressure": "true_financial_pressure",
 }
+REPAYMENT = {k: k for k in ("application_id", "statuses", "months_paid", "defaulted", "default_month",
+                            "outstanding_thb", "recovered_thb", "known_at")}
+OUTCOME = {k: k for k in ("eligible_on_truth", "would_default", "default_type", "defaulted",
+                          "credit_loss_thb", "kept_thb", "profit_thb")}
+# Columns added after 0.1, by table: older files may hold these values in extra_json.
+LATER_COLUMNS = {
+    "obs_application": ("household_size", "declared_monthly_expenses", "months_at_address", "economy_phase",
+                        "recession", "income_index", "cost_index", "fuel_index", "aid_per_adult"),
+    "obs_decision": ("requested_documents", "cash_surplus_ratio"),
+    "truth_label": ("tactics", "true_monthly_expenses", "true_household_aid", "true_income_shock",
+                    "true_financial_pressure"),
+    "truth_outcome": tuple(OUTCOME),
+}
+MAPPINGS = {"obs_application": APPLICATION, "obs_decision": DECISION, "truth_label": TRUTH, "truth_outcome": OUTCOME}
 # Consumed elsewhere or constant, so not repeated in extra_json.
 HANDLED = {"schema_version", "documents", "reasons", "fraud_types", "manipulations"}
 
@@ -186,16 +210,33 @@ class KnowledgeDB:
                     if column not in old:
                         rule = (" NOT NULL" if notnull else "") + (f" DEFAULT {default}" if default is not None else "")
                         self.con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}{rule}")
-            if "truth_label" in have:  # files before 0.3 kept tactics among the unknown fields
-                self.con.execute(
-                    "UPDATE truth_label SET tactics = json_extract(extra_json, '$.tactics'), "
-                    "extra_json = NULLIF(json_remove(extra_json, '$.tactics'), '{}') "
-                    "WHERE json_extract(extra_json, '$.tactics') IS NOT NULL")
+            for table in set(LATER_COLUMNS) & have:
+                self._backfill(table)
             for (view,) in self.con.execute("SELECT name FROM sqlite_master WHERE type = 'view'").fetchall():
                 self.con.execute(f"DROP VIEW {view}")
             for statement in _statements(sql):  # executescript would commit the transaction
                 self.con.execute(statement)
             self.con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def _backfill(self, table):
+        """Move values that an older version kept in extra_json to their own columns."""
+        path_of = {column: path for path, column in MAPPINGS[table].items()}
+        for rowid, text in self.con.execute(
+                f"SELECT rowid, extra_json FROM {table} WHERE extra_json IS NOT NULL").fetchall():
+            extra, moved = json.loads(text), {}
+            for column in LATER_COLUMNS[table]:
+                path = path_of[column]
+                parent, _, child = path.rpartition(".")
+                if path in extra:
+                    moved[column] = _cell(extra.pop(path))
+                elif isinstance(extra.get(parent), dict) and child in extra[parent]:  # e.g. the whole economy object
+                    moved[column] = _cell(extra[parent].pop(child))
+                    if not extra[parent]:
+                        del extra[parent]
+            if moved:
+                moved["extra_json"] = dumps(extra) if extra else None
+                self.con.execute(f"UPDATE {table} SET {', '.join(c + ' = ?' for c in moved)} WHERE rowid = ?",
+                                 [*moved.values(), rowid])
 
     @classmethod
     def open_reader(cls, path):
@@ -308,6 +349,18 @@ class KnowledgeDB:
                     "application_id": rec["application_id"], **flatten(reason, REASON)})
             return new
 
+    def add_repayment(self, run_id, rec):
+        """How an approved loan was paid back (repayments.jsonl). Hidden from open_officer: see known_at."""
+        assert_no_truth(rec, "repayment")
+        with self.transaction():
+            return self._insert("post_repayment", ["run_id", "application_id"],
+                                {"run_id": run_id, **flatten(rec, REPAYMENT)})
+
+    def repayments_known(self, run_id, as_of):
+        """Repayment records an officer may learn from at simulated time as_of."""
+        return self.query("SELECT * FROM post_repayment WHERE run_id = ? AND julianday(known_at) <= julianday(?) "
+                          "ORDER BY known_at", (run_id, as_of))
+
     def add_truth(self, run_id, rec, sample_weight=1.0):
         kinds = {m["type"]: m.get("intensity") for m in rec.get("manipulations") or []}
         for t in rec.get("fraud_types") or []:
@@ -351,20 +404,19 @@ class KnowledgeDB:
                 loss = (row["approved_amount"] or 0) if result == "fraud_approved" else 0
             known = {"application_id", "case_id", "is_fraud", "fraud_types", "final_outcome", "result", "winner",
                      "rounds", "decisive_codes", "loss_exposure_thb", "verification_cost_thb",
-                     "eligible_on_truth", "schema_version"}
-            extra = {k: v for k, v in outcome.items() if k not in known}
+                     "schema_version"}
+            later = flatten({k: v for k, v in outcome.items() if k not in known}, OUTCOME)
             return self._insert("truth_outcome", ["run_id", "application_id"], {
                 "run_id": run_id, "application_id": application_id, "result": result,
                 "winner": WINNER[result], "rounds": outcome.get("rounds", row["round"]),
                 "decisive_codes": dumps(sorted(codes)), "loss_exposure_thb": loss,
-                "verification_cost_thb": cost, "eligible_on_truth": _cell(outcome.get("eligible_on_truth")),
-                "extra_json": dumps(extra) if extra else None, "recorded_at": now()}, ["recorded_at"])
+                "verification_cost_thb": cost, **later, "recorded_at": now()}, ["recorded_at"])
 
     def record_round(self, run_id, application, verifications, decisions, truth, outcome=None, sample_weight=1.0,
-                     documents_added=()):
+                     documents_added=(), repayment=None):
         """Store one finished round, all or nothing. Safe to repeat."""
         app_id = application["application_id"]
-        for rec in [*verifications, *decisions, *documents_added, truth, *([outcome] if outcome else [])]:
+        for rec in [*verifications, *decisions, *documents_added, truth, *(r for r in (outcome, repayment) if r)]:
             if rec["application_id"] != app_id:
                 raise ValueError(f"record for {rec['application_id']} in round {app_id}")
         with self.transaction():
@@ -375,13 +427,15 @@ class KnowledgeDB:
                 self.add_verification(run_id, v)
             for d in decisions:
                 self.add_decision(run_id, d)
+            if repayment:
+                self.add_repayment(run_id, repayment)
             self.add_truth(run_id, truth, sample_weight)
             return self.finish_round(run_id, app_id, outcome)
 
     def record_batch(self, run_id, batch_id, cases, keep=None):
         """Store many finished rounds in one transaction; a batch_id already stored is skipped.
 
-        cases: dicts with application, verifications, decisions, truth, optional outcome and documents_added.
+        cases: dicts with application, verifications, decisions, truth, optional outcome, documents_added and repayment.
         keep: share of each result stored in full, e.g. DEFAULT_KEEP. None keeps everything.
         Every case is counted in kn_rollup; kept cases carry sample_weight = 1 / share.
         """
@@ -397,20 +451,27 @@ class KnowledgeDB:
                 if len(final) != 1:
                     raise ValueError(f"{app['application_id']}: needs exactly one final decision")
                 result = result_of(truth["is_fraud"], final[0]["outcome"])
-                share = keep.get(result, 1.0)
+                outcome = case.get("outcome") or {}
+                defaulted = bool(outcome.get("defaulted") or (case.get("repayment") or {}).get("defaulted"))
+                share = keep["defaulted"] if defaulted and "defaulted" in keep else keep.get(result, 1.0)
                 if not 0 <= share <= 1:
-                    raise ValueError(f"keep[{result!r}] must be between 0 and 1")
+                    raise ValueError(f"keep share for {result} must be between 0 and 1")
                 digest = hashlib.sha256(f"{run_id}|{app['application_id']}".encode()).digest()
                 stored = int.from_bytes(digest[:8], "big") / 2**64 < share
                 if stored:
                     self.record_round(run_id, app, case["verifications"], case["decisions"], truth,
-                                      case.get("outcome"), 1 / share, case.get("documents_added", ()))
+                                      case.get("outcome"), 1 / share, case.get("documents_added", ()),
+                                      case.get("repayment"))
                     kept += 1
                 self.con.execute(
-                    "INSERT INTO kn_rollup VALUES (?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT DO UPDATE "
-                    "SET n = n + 1, n_kept = n_kept + excluded.n_kept",
+                    "INSERT INTO kn_rollup (run_id, day, collateral_type, fraud_types, officer_agent_version, result, "
+                    "n, n_kept, n_defaulted, credit_loss_thb) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?) "
+                    "ON CONFLICT DO UPDATE SET n = n + 1, n_kept = n_kept + excluded.n_kept, "
+                    "n_defaulted = n_defaulted + excluded.n_defaulted, "
+                    "credit_loss_thb = credit_loss_thb + excluded.credit_loss_thb",
                     (run_id, final[0]["decided_at"][:10], app["collateral"]["type"],
-                     dumps(sorted(set(truth.get("fraud_types") or []))), final[0]["decided_by"], result, int(stored)))
+                     dumps(sorted(set(truth.get("fraud_types") or []))), final[0]["decided_by"], result, int(stored),
+                     int(defaulted), outcome.get("credit_loss_thb") or 0))
             self.con.execute("INSERT INTO kn_batch VALUES (?, ?, ?, ?)", (run_id, batch_id, len(cases), now()))
             return kept
 
@@ -441,6 +502,7 @@ class KnowledgeDB:
         decisions = list(read("officer/decisions.jsonl"))
         verifications = list(read("officer/verifications.jsonl"))
         documents = list(read("officer/documents_added.jsonl"))
+        repayments = list(read("officer/repayments.jsonl"))
         truths = list(read("truth/ground_truth.jsonl"))
         with self.transaction():
             self.start_run(run_id, is_sample, json.loads(config.read_text(encoding="utf-8")) if config.exists() else None)
@@ -450,6 +512,7 @@ class KnowledgeDB:
                 known.add(rec["application_id"])
             final, labelled = [], set()
             for records, add in ((documents, self.add_documents), (verifications, self.add_verification), (decisions, self.add_decision),
+                                 (repayments, self.add_repayment),
                                  (truths, self.add_truth)):
                 for rec in records:
                     if rec["application_id"] not in known:

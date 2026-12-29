@@ -1,14 +1,23 @@
 {
   "_note": "ทุกค่าใน thresholds เป็นค่าสมมติ (guess) ใช้แบ่งปัจจัยเป็น มี/ไม่มี สำหรับ network graph เท่านั้น ไม่ใช่เกณฑ์อนุมัติ แก้ได้ที่นี่ที่เดียว แล้วเปิด server ใหม่",
   "thresholds": {
-    "ltv_high": 0.70,
-    "dsr_high": 0.50,
-    "tamper_high": 0.60,
-    "appraisal_over_reference": 1.10,
+    "ltv_high": 0.7,
+    "dsr_high": 0.5,
+    "tamper_high": 0.6,
+    "appraisal_over_reference": 1.1,
     "new_job_months": 6
   },
-  "informal_occupations": ["freelance", "business_owner", "farmer", "driver", "daily_wage"],
+  "informal_occupations": [
+    "freelance",
+    "business_owner",
+    "farmer",
+    "driver",
+    "daily_wage"
+  ],
   "keep_rounds": 20000,
   "sample_start": 2500,
-  "sample_per_second": 1.0
+  "sample_per_second": 1.0,
+  "reports_hide": [
+    "simulation/runs/seed7-n1000/report.md"
+  ]
 }

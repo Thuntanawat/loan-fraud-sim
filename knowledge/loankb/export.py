@@ -17,7 +17,8 @@ DOC_TYPES = ("national_id_card", "house_registration", "salary_slip", "bank_stat
 FRAUD_TYPES = ("income_inflation", "occupation_fabrication", "document_forgery", "collateral_overvaluation",
                "condition_misrepresentation", "double_pledge", "ownership_fraud", "identity_misuse",
                "nominee_borrower", "debt_concealment",
-               "loan_stacking", "appraiser_collusion", "employer_collusion", "staged_income")
+               "loan_stacking", "appraiser_collusion", "employer_collusion", "staged_income",
+               "strategic_default")
 MATCH_KINDS = ("collateral", "person", "contact")
 NOT_RUN = "not_run"
 
@@ -47,6 +48,7 @@ def flat_row(con, seq_row):
     final = con.execute("SELECT * FROM obs_decision" + where + " AND is_final = 1", key).fetchone()
     truth = con.execute("SELECT * FROM truth_label" + where, key).fetchone()
     kinds = {r[0] for r in con.execute("SELECT fraud_type FROM truth_manipulation" + where, key)}
+    repaid = con.execute("SELECT * FROM post_repayment" + where, key).fetchone()
     cutoff = datetime.fromisoformat(final["decided_at"])
     latest = {}
     for v in con.execute("SELECT * FROM obs_verification" + where, key):
@@ -66,6 +68,7 @@ def flat_row(con, seq_row):
     legible = [d["legibility"] for d in docs if d["legibility"] is not None]
     doc_income = [f["monthly_income"] for f in (json.loads(d["fields_json"] or "{}") for d in docs)
                   if f.get("monthly_income") is not None]
+    spent = [a["declared_monthly_expenses"], a["declared_monthly_debt"], a["monthly_installment"]]
     irr = monthly_irr((amount or 0) - (a["upfront_fees"] or 0), a["monthly_installment"], a["term_months"])
     duplicates = finding("internal_duplicate_search", "matches")
     matched_on = finding("internal_duplicate_search", "matched_on")
@@ -90,6 +93,13 @@ def flat_row(con, seq_row):
         "x_app_ltv": ratio(amount, min(values) if values else None),
         "x_app_dsr": ratio((a["declared_monthly_debt"] or 0) + (a["monthly_installment"] or 0), income),
         "x_app_irr": round(irr * 12, 6) if irr is not None else None,
+        "x_app_household_size": a["household_size"], "x_app_months_at_address": a["months_at_address"],
+        "x_app_declared_expenses": a["declared_monthly_expenses"],
+        "x_app_cash_surplus_ratio":
+            ratio(income - sum(spent), income) if income and None not in spent else None,
+        "x_app_economy_phase": a["economy_phase"], "x_app_recession": a["recession"],
+        "x_app_income_index": a["income_index"], "x_app_cost_index": a["cost_index"],
+        "x_app_fuel_index": a["fuel_index"], "x_app_aid_per_adult": a["aid_per_adult"],
         "x_app_appraised_to_reference": ratio(a["appraised_value"], a["reference_value"]),
         "x_app_owner_differs": int(a["declared_owner_national_id"] != a["national_id"]),
         "x_app_declared_lien": a["declared_lien"],
@@ -115,6 +125,7 @@ def flat_row(con, seq_row):
             bureau_debt - a["declared_monthly_debt"]
             if bureau_debt is not None and a["declared_monthly_debt"] is not None else None,
         "x_ver_worst_overdue_days": finding("credit_bureau", "worst_overdue_days"),
+        "x_ver_recent_inquiries": finding("credit_bureau", "recent_inquiries"),
         "x_ver_n_duplicate_matches": len(duplicates) if duplicates is not None else None,
         **{f"x_ver_duplicate_on_{k}": int(k in matched) if matched_on is not None else None for k in MATCH_KINDS},
         "x_ver_n_documents_added": len(all_docs) - len(docs),
@@ -122,12 +133,17 @@ def flat_row(con, seq_row):
         "x_ver_declared_to_estimated_income": ratio(income, estimated),
         "x_ver_appraised_to_second": ratio(a["appraised_value"], second),
         "x_ver_ltv": final["ltv"], "x_ver_dsr": final["dsr"], "x_ver_irr": final["irr"],
+        "x_ver_cash_surplus_ratio": final["cash_surplus_ratio"],
         "d_outcome": final["outcome"], "d_rounds": seq_row["rounds"], "d_officer_agent": final["decided_by"],
         "d_fraud_score": final["fraud_score"], "d_approved_amount": final["approved_amount"],
         "d_decided_at": final["decided_at"],
         "y_is_fraud": truth["is_fraud"], "y_result": seq_row["result"],
         "y_fraud_approved": int(seq_row["result"] == "fraud_approved"),
         "y_eligible_on_truth": seq_row["eligible_on_truth"],
+        **{f"y_{c}": seq_row[c] for c in ("would_default", "default_type", "defaulted", "credit_loss_thb",
+                                          "kept_thb", "profit_thb")},
+        "y_months_paid": repaid["months_paid"] if repaid else None,
+        "y_repayment_known_at": repaid["known_at"] if repaid else None,
         "y_loss_exposure_thb": seq_row["loss_exposure_thb"],
         "y_strategy_id": truth["strategy_id"], "y_customer_agent": truth["customer_agent"],
         "y_customer_agent_version": truth["customer_agent_version"], "y_tactics": truth["tactics"],

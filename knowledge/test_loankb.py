@@ -63,7 +63,7 @@ def test_officer_connection_cannot_read_truth(db):
     officer = KnowledgeDB.open_officer(db.path)
     assert officer.query("SELECT COUNT(*) AS n FROM obs_application")[0]["n"] == 30
     officer.query("SELECT * FROM v_signal")
-    for name in [t for t in TABLES if t.startswith(("truth_", "kn_"))] + ["v_round", "kn_pattern", "kn_fraud_type_rate"]:
+    for name in [t for t in TABLES if t.startswith(("truth_", "kn_", "post_"))] + ["v_round", "kn_credit_result", "kn_pattern", "kn_fraud_type_rate"]:
         with pytest.raises(sqlite3.DatabaseError):
             officer.query(f"SELECT * FROM {name}")
     with pytest.raises(sqlite3.DatabaseError):
@@ -194,5 +194,38 @@ def test_tactics_are_hidden_truth(db):
         assert upgraded.record_round("r", **case) is False
         assert upgraded.query("SELECT extra_json FROM truth_label") == [{"extra_json": None}]
     case["application"]["tactics"] = {}
+    with pytest.raises(LeakageError):
+        db.record_round("r", **case)
+
+
+def v3_case(defaulted=True):
+    case = copy.deepcopy(next(c for c in CASES if c["decisions"][0]["outcome"] == "approve" and not c["truth"]["is_fraud"]))
+    app_id = case["application"]["application_id"]
+    case["application"]["applicant"].update(household_size=4, declared_monthly_expenses=9000, months_at_address=30)
+    case["application"]["economy"] = {"phase": "recession", "recession": 0.8, "income_index": 0.95,
+                                      "cost_index": 1.1, "fuel_index": 1.2, "aid_per_adult": 0}
+    case["truth"].update(true_monthly_expenses=9500, true_income_shock=True, true_financial_pressure=0.6)
+    case["outcome"] = {"application_id": app_id, "would_default": defaulted, "defaulted": defaulted,
+                       "default_type": "hardship" if defaulted else None, "credit_loss_thb": 500 * defaulted,
+                       "kept_thb": 0, "profit_thb": -500}
+    case["repayment"] = {"application_id": app_id, "statuses": "PMMM", "months_paid": 1, "defaulted": defaulted,
+                         "default_month": 4, "outstanding_thb": 1, "recovered_thb": 0,
+                         "known_at": "2027-06-01T00:00:00+07:00"}
+    return case
+
+
+def test_repayment_and_economy(db):
+    case = v3_case()
+    app_id = case["application"]["application_id"]
+    # a loan that went bad is kept although this result is otherwise dropped
+    assert db.record_batch("r", "b", [case], keep={"defaulted": 1.0, "good_approved": 0.0}) == 1
+    assert db.record_round("r", **case) is False
+    row = next(flat_rows(db))
+    assert (row["x_app_economy_phase"], row["y_would_default"], row["y_months_paid"]) == ("recession", 1, 1)
+    assert db.repayments_known("r", "2027-05-31T00:00:00+07:00") == []
+    assert [r["application_id"] for r in db.repayments_known("r", "2027-06-02T00:00:00+07:00")] == [app_id]
+    assert db.query("SELECT n_defaulted, credit_loss_thb FROM kn_rollup") == [{"n_defaulted": 1, "credit_loss_thb": 500}]
+    assert db.query("SELECT default_rate FROM kn_credit_result") == [{"default_rate": 1.0}]
+    case["decisions"][0]["metrics"]["would_default"] = True
     with pytest.raises(LeakageError):
         db.record_round("r", **case)

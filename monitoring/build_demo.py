@@ -1,8 +1,8 @@
 """สร้างหน้าเดโมแบบไม่ต้องมี server (โฟลเดอร์ demo/)
 python3 build_demo.py [โฟลเดอร์ run หรือไฟล์ knowledge.db] [ข้อความต่อท้ายแถบเหลือง]   ไม่ใส่ = ใช้ข้อมูลตัวอย่าง"""
-import json, shutil, sys
+import json, os, shutil, sys
 from pathlib import Path
-import make_sample
+import make_sample, reports
 from reader import DbReader, RunReader, read_exams, read_points, read_rules
 
 H = Path(__file__).resolve().parent
@@ -21,6 +21,7 @@ for i, r in enumerate(rows, 1):
         r.pop(k)
 D = H / "demo"
 D.mkdir(exist_ok=True)
+reports.export(reports.find(os.environ.get("LOAN_SIM", H.parent), cfg.get("reports_hide", ())), D / "reports")
 for f in ("stats.js", "app.js"):
     shutil.copy(H / "web" / f, D / f)
 html = (H / "web/index.html").read_text(encoding="utf-8")

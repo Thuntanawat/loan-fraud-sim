@@ -6,6 +6,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import reports
 from reader import FILES, DbReader, RunReader, read_exams, read_points, read_rules
 
 HERE = Path(__file__).resolve().parent
@@ -130,6 +131,7 @@ def main():
     p.add_argument("--runs", default=HERE.parent / "simulation" / "runs", help="โฟลเดอร์ runs หรือโฟลเดอร์ run เดียว")
     p.add_argument("--db", help="ไฟล์ฐานข้อมูล knowledge (SQLite) บนดิสก์ของเครื่องนี้")
     p.add_argument("--state", help="โฟลเดอร์ที่มี rules.json และ metrics.jsonl ของ duel (ปกติใช้โฟลเดอร์เดียวกับ --db)")
+    p.add_argument("--reports", default=HERE.parent, help="โฟลเดอร์ loan-sim ที่มีรายงานสำหรับเมนู")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8080)
     a = p.parse_args()
@@ -144,6 +146,8 @@ def main():
 
         def do_GET(self):
             u = urlparse(self.path)
+            if u.path.startswith("/reports/"):
+                return self.report(u.path[len("/reports/"):])
             if u.path != "/api/rounds":
                 return super().do_GET()
             q = parse_qs(u.query)
@@ -151,9 +155,21 @@ def main():
                 epoch, after = (int(q.get(k, ["0"])[0]) for k in ("epoch", "after"))
             except ValueError:
                 return self.send_error(400)
-            body = json.dumps(store.since(epoch, after, q.get("side_v", [""])[0]), ensure_ascii=False).encode()
+            self.reply(json.dumps(store.since(epoch, after, q.get("side_v", [""])[0]), ensure_ascii=False))
+
+        def report(self, name):
+            items = reports.find(a.reports, store.cfg.get("reports_hide", ()))
+            if name == "index.json":
+                return self.reply(json.dumps(reports.index(items), ensure_ascii=False))
+            for r in items:   # ส่งเฉพาะรายงานที่อยู่ในเมนู ไม่รับ path จากผู้เรียก
+                if name == r["id"] + ".html":
+                    return self.reply(reports.render(r), "text/html")
+            self.send_error(404)
+
+        def reply(self, text, kind="application/json"):
+            body = text.encode()
             self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", f"{kind}; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

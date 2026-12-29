@@ -122,6 +122,7 @@ function honest(known) {
 }
 let V = [];
 function draw() {
+  if ($('live').hidden) return;   // วาดใหม่เมื่อกลับมาหน้านี้
   V = view();
   { const g = V.filter(r => !r.fraud); honest(g.length > 0 && g.every(r => 'el' in r)); }
   const m = M.map(x => x.f(V)), T = meta.totals || {};
@@ -492,7 +493,36 @@ function drawCases() {
 $('col').insertAdjacentHTML('beforeend', COLS.map(c => `<option value="${c}">${TH[c]}</option>`).join(''));
 for (const i of ['win', 'col', 'min', 'phi', 'by', 'side2', 'pby']) $(i).onchange = draw;
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'อัปเดตต่อ' : 'พักหน้าจอ'; $('pause').setAttribute('aria-pressed', paused); chrome(); };
-const ro = new ResizeObserver(() => { if (rows.length) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawWr(); drawPoints(); drawProgress(); drawPaths(); } });
+const ro = new ResizeObserver(() => { if (rows.length && !$('live').hidden) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawWr(); drawPoints(); drawProgress(); drawPaths(); } });
 ro.observe($('wr')); ro.observe(svg);
+
+/* ---------- เมนูรายงาน (ไม่มีไฟล์รายงานก็ไม่แสดงเมนู) ---------- */
+let reports = [];
+const thDate = d => new Date(d + 'T12:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
+const cur = (el, on) => on ? el.setAttribute('aria-current', 'page') : el.removeAttribute('aria-current');
+function route() {
+  const id = decodeURIComponent(location.hash.slice(1)), rep = reports.length > 0 && (id === 'reports' || reports.some(r => r.id === id));
+  const back = $('live').hidden && !rep;
+  $('rep').hidden = !rep; $('live').hidden = rep;
+  cur($('nlive'), !rep); cur($('nrep'), rep);
+  if (back && rows.length) draw();
+  if (!rep) return;
+  const r = reports.find(x => x.id === id) || reports[0];   // จอกว้างเปิดฉบับแรกให้เลย จอแคบแสดงรายการก่อน
+  $('rep').classList.toggle('open', id !== 'reports');
+  for (const a of $('rlist').querySelectorAll('a')) cur(a, a.hash === '#' + r.id);
+  $('rdate').textContent = `อัปเดต ${thDate(r.date)} · ข้อมูลสังเคราะห์`;
+  if ($('rframe').dataset.id !== r.id) {
+    const f = $('rframe').cloneNode(); f.dataset.id = r.id; f.title = r.title;   // iframe ใหม่ ไม่เพิ่มประวัติปุ่มย้อนกลับ
+    f.src = `reports/${r.id}.html` + (document.documentElement.dataset.theme ? '#' + document.documentElement.dataset.theme : '');
+    $('rframe').replaceWith(f);
+  }
+}
+fetch('reports/index.json').then(x => x.ok ? x.json() : []).then(list => {
+  reports = list; $('nrep').hidden = !list.length; $('nrn').textContent = list.length;
+  $('rlist').innerHTML = [...new Set(list.map(r => r.group))].map(g => `<h2>${esc(g)}</h2>` + list.filter(r => r.group === g).map(r => `<a href="#${esc(r.id)}">${esc(r.title)}<small>อัปเดต ${thDate(r.date)}</small></a>`).join('')).join('');
+  route();
+}).catch(() => {});
+addEventListener('hashchange', route);
+route();
 pull();
 }

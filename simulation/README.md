@@ -77,6 +77,7 @@ outcome = make_outcome(app, truth, decisions, verifications, sim.cfg, repayment=
 - `sim.repay` ขึ้นกับ seed และ application_id เท่านั้น แต่ใบต้องยังอยู่ใน `world.retention` จึงควรเรียกตอนตัดสิน แล้วเก็บผลไว้จนถึง `known_at`
 - เรียก `sim.repay` กับใบที่ถูกปฏิเสธได้ เพื่อวัดว่าปฏิเสธถูกคนหรือไม่ แต่ห้ามบอกเจ้าหน้าที่
 - `strategic_default` ทิ้งร่องรอยอ่อน ๆ ใน `recent_inquiries` และ `months_at_address` ซึ่งคนสุจริตที่ลำบากก็มี. แผนโกงอื่นมีโอกาสทิ้งหนี้ตาม `repayment.walk_away`
+- ชุด `v3_*-seed7-n2000` ใช้ seed เดียวกัน จึงมี ID ซ้ำกันบางส่วน (221 ใบ). ถ้าจะรวมหลายชุดไปฝึกโมเดล ให้รันใหม่ด้วย `--seed` คนละค่า
 - ยังไม่นับค่างวดของใบอื่นที่คนเดียวกันได้อนุมัติ และไม่มีต้นทุนเงินทุน
 
 ## intensity มีผลอย่างไร (v1)

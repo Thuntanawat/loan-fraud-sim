@@ -1,4 +1,5 @@
--- loan-sim knowledge DB, schema 0.3 (SQLite). Prefix บอกว่าใครเห็นได้:
+-- loan-sim knowledge DB, schema 0.4 (SQLite). Prefix บอกว่าใครเห็นได้:
+--   post_  = รู้หลังอนุมัติไปแล้วหลายเดือน
 --   obs_   = รู้ได้ตอนตัดสินใจ   truth_ = เฉลยซ่อน   kn_ / v_ = สรุปหลังจบรอบ (ใช้เฉลย)
 CREATE TABLE IF NOT EXISTS run (
   run_id TEXT PRIMARY KEY,
@@ -18,12 +19,14 @@ CREATE TABLE IF NOT EXISTS obs_application (
   occupation TEXT, employer_name TEXT, months_in_job INTEGER,
   declared_monthly_income INTEGER, declared_monthly_debt INTEGER,
   phone_hash TEXT, address_hash TEXT,
+  household_size INTEGER, declared_monthly_expenses INTEGER, months_at_address INTEGER,
   collateral_id TEXT, collateral_type TEXT NOT NULL, registration_no TEXT,
   collateral_province TEXT, declared_owner_national_id TEXT, declared_lien INTEGER,
   collateral_attributes TEXT,
   appraised_value INTEGER, reference_value INTEGER, appraiser_id TEXT, appraisal_method TEXT,
   purpose TEXT, requested_amount INTEGER, term_months INTEGER, annual_rate REAL,
   upfront_fees INTEGER, monthly_installment INTEGER,
+  economy_phase TEXT, recession REAL, income_index REAL, cost_index REAL, fuel_index REAL, aid_per_adult INTEGER,
   extra_json TEXT,
   ingested_at TEXT NOT NULL,
   PRIMARY KEY (run_id, application_id)
@@ -60,7 +63,8 @@ CREATE TABLE IF NOT EXISTS obs_decision (
   ltv REAL, dsr REAL, irr REAL,
   verified_monthly_income INTEGER, total_monthly_debt INTEGER, collateral_value_used INTEGER,
   requested_checks TEXT, approved_amount INTEGER,
-  fraud_score REAL, score_threshold REAL, top_features TEXT, requested_documents TEXT, extra_json TEXT,
+  fraud_score REAL, score_threshold REAL, top_features TEXT, requested_documents TEXT,
+  cash_surplus_ratio REAL, extra_json TEXT,
   PRIMARY KEY (run_id, decision_id),
   FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
 );
@@ -90,6 +94,7 @@ CREATE TABLE IF NOT EXISTS truth_label (
   sample_weight REAL NOT NULL DEFAULT 1 CHECK (sample_weight >= 1),
   true_monthly_income INTEGER, true_occupation TEXT, true_monthly_debt INTEGER,
   true_collateral_value INTEGER, true_owner INTEGER, true_lien INTEGER, tactics TEXT,
+  true_monthly_expenses INTEGER, true_household_aid INTEGER, true_income_shock INTEGER, true_financial_pressure REAL,
   extra_json TEXT,
   PRIMARY KEY (run_id, application_id),
   FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
@@ -111,10 +116,23 @@ CREATE TABLE IF NOT EXISTS truth_outcome (
   loss_exposure_thb INTEGER, verification_cost_thb INTEGER,
   recorded_at TEXT NOT NULL,
   eligible_on_truth INTEGER, extra_json TEXT,
+  would_default INTEGER, default_type TEXT, defaulted INTEGER,
+  credit_loss_thb INTEGER, kept_thb INTEGER, profit_thb INTEGER,
   UNIQUE (run_id, application_id),
   FOREIGN KEY (run_id, application_id) REFERENCES truth_label(run_id, application_id)
 );
 CREATE INDEX IF NOT EXISTS ix_outcome_result ON truth_outcome(result);
+
+-- ประวัติผ่อนของใบที่อนุมัติ รู้ได้ตั้งแต่ known_at เป็นต้นไป
+CREATE TABLE IF NOT EXISTS post_repayment (
+  run_id TEXT NOT NULL, application_id TEXT NOT NULL,
+  statuses TEXT NOT NULL, months_paid INTEGER NOT NULL,
+  defaulted INTEGER NOT NULL CHECK (defaulted IN (0,1)), default_month INTEGER,
+  outstanding_thb INTEGER, recovered_thb INTEGER, known_at TEXT NOT NULL, extra_json TEXT,
+  PRIMARY KEY (run_id, application_id),
+  FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_repay_known ON post_repayment(known_at);
 
 -- บทเรียนที่ agent หรือคนเขียนหลังจบรอบ
 CREATE TABLE IF NOT EXISTS kn_lesson (
@@ -131,6 +149,7 @@ CREATE TABLE IF NOT EXISTS kn_rollup (
   run_id TEXT NOT NULL REFERENCES run(run_id), day TEXT NOT NULL, collateral_type TEXT NOT NULL,
   fraud_types TEXT NOT NULL, officer_agent_version TEXT NOT NULL, result TEXT NOT NULL,
   n INTEGER NOT NULL, n_kept INTEGER NOT NULL,
+  n_defaulted INTEGER NOT NULL DEFAULT 0, credit_loss_thb INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (run_id, day, collateral_type, fraud_types, officer_agent_version, result)
 );
 CREATE TABLE IF NOT EXISTS kn_batch (
@@ -168,7 +187,9 @@ CREATE VIEW IF NOT EXISTS v_round AS
     t.case_id, t.strategy_id, t.episode_no, t.attempt_no, t.sample_weight, t.customer_agent, t.customer_agent_version,
     d.decided_by AS officer_agent_version,
     o.result, o.winner, o.rounds, o.decisive_codes, o.loss_exposure_thb, o.verification_cost_thb,
-    o.eligible_on_truth, t.tactics
+    o.eligible_on_truth, t.tactics,
+    a.economy_phase, o.would_default, o.default_type, o.defaulted,
+    o.credit_loss_thb, o.kept_thb, o.profit_thb
   FROM truth_outcome o
   JOIN run r ON r.run_id = o.run_id
   JOIN obs_application a ON a.run_id = o.run_id AND a.application_id = o.application_id
@@ -196,3 +217,13 @@ CREATE VIEW IF NOT EXISTS kn_fraud_type_rate AS
   JOIN obs_application a USING (run_id, application_id)
   JOIN run r USING (run_id)
   GROUP BY 1, 2, 3;
+
+-- หนี้เสียและกำไรของใบที่อนุมัติ (เฉพาะการรันที่มีการผ่อน, ถ่วงน้ำหนักการสุ่มเก็บแล้ว)
+CREATE VIEW IF NOT EXISTS kn_credit_result AS
+  SELECT is_sample, economy_phase, collateral_type, is_fraud, COUNT(*) AS n_approved,
+    SUM(defaulted) AS n_defaulted,
+    ROUND(SUM(defaulted * sample_weight) / SUM(sample_weight), 4) AS default_rate,
+    SUM(credit_loss_thb * sample_weight) AS credit_loss_thb,
+    SUM(profit_thb * sample_weight) AS profit_thb
+  FROM v_round WHERE decision = 'approve' AND would_default IS NOT NULL
+  GROUP BY 1, 2, 3, 4;
