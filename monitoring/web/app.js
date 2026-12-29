@@ -51,7 +51,7 @@ Object.assign(TH, {
 const th = k => TH[k] || k;   // รหัสใหม่ที่ยังไม่มีคำแปลจะแสดงรหัสเดิม
 const RC = { fraud_approved: 'var(--cust)', fraud_blocked: 'var(--off)', good_approved: 'var(--line)', good_rejected: 'var(--hon)' };
 const demo = document.documentElement.dataset.mode === 'demo', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let rows = [], meta = {}, epoch = 0, last = 0, paused = false, sel = null, selPath = null, selRule = null, rules = null, points = null, prog = null, exams = null, hist = null, runs = [], pickRunId = null, sideV = '', edges = [], fail = 0, lastNew = Date.now();
+let rows = [], meta = {}, epoch = 0, last = 0, paused = false, sel = null, selPath = null, selRule = null, rules = null, points = null, prog = null, exams = null, hist = null, comp = null, scenes = null, runs = [], pickRunId = null, sideV = '', edges = [], fail = 0, lastNew = Date.now();
 
 /* ---------- รับข้อมูล ---------- */
 let feed = null;
@@ -85,7 +85,7 @@ async function pull() {
       if (rows.length > d.keep) rows = rows.slice(-d.keep);
     }
     const newSide = d.side_v !== sideV;
-    if (newSide) { rules = d.side.rules; points = d.side.points; prog = d.side.progress; exams = d.side.exams; hist = d.side.history; sideV = d.side_v; }
+    if (newSide) { rules = d.side.rules; points = d.side.points; prog = d.side.progress; exams = d.side.exams; hist = d.side.history; comp = d.side.compare; scenes = d.side.scenes; sideV = d.side_v; }
     more = last < d.last; meta = d; fail = 0;
     if (!more && (d.rounds.length || reset || newSide)) draw();
   } catch (e) { fail++; }
@@ -138,7 +138,7 @@ function draw() {
     .map(([a, b, c]) => `<div><b>${a}</b><span>${b}</span><span class="dim">${c}</span></div>`).join('');
   const th0 = meta.thresholds;
   if (th0) $('thr').textContent = `เกณฑ์แบ่งปัจจัย (ค่าสมมติ แก้ได้ใน config.json): LTV เกิน ${pc(th0.ltv_high)}, DSR เกิน ${pc(th0.dsr_high)}, คะแนนร่องรอยแก้ไขตั้งแต่ ${th0.tamper_high}, ราคาประเมินสูงกว่าราคากลางตั้งแต่ ${pc(th0.appraisal_over_reference - 1)}, อายุงานต่ำกว่า ${th0.new_job_months} เดือน`;
-  drawMoney(mv); drawHistory(); drawPaths(); drawProgress(); drawNet(); drawRules(); drawPoints(); drawWr(); drawCols(); drawCases();
+  drawMoney(mv); drawHistory(); drawPaths(); drawProgress(); drawDebt(); drawNet(); drawRules(); drawPoints(); drawWr(); drawCols(); drawCases();
 }
 
 /* ---------- วงเงิน ---------- */
@@ -217,7 +217,7 @@ function drawHistory() {
   let z = 0;
   const P = [], seg = R.map((r, j) => { const from = z; for (const x of r.rows) { P.push({ r, j, a: z + 1, x: z + x[0] / 2, z: z += x[0], v: [div(x[2], x[1]), x[4] == null ? null : div(x[4], x[3])] }); } return { r, from, to: z }; });
   const fraud = R.reduce((a, r) => a + sum(r.rows, 1), 0), slip = R.reduce((a, r) => a + sum(r.rows, 2), 0);
-  $('hnote').textContent = `รวม ${nf(z)} ใบสมัครจาก ${R.length} รุ่น มีทุจริต ${nf(fraud)} ใบ หลุด ${nf(slip)} ใบ (${pc(slip / fraud, 1)}) ทุกรุ่นเริ่มเรียนรู้ใหม่ตั้งแต่ต้น`;
+  $('hnote').textContent = `รวม ${nf(z)} ใบสมัครจาก ${R.length} รุ่น มีทุจริต ${nf(fraud)} ใบ หลุด ${nf(slip)} ใบ (${pc(slip / fraud, 1)}) ${R.some(r => r.after) ? R.filter(r => r.after).map(r => `${runName(r.id)} เรียนรู้ต่อจาก${runName(r.after)}`).join(' ') + ' รุ่นอื่นเริ่มใหม่ตั้งแต่ต้น' : 'ทุกรุ่นเริ่มเรียนรู้ใหม่ตั้งแต่ต้น'}`;
   const top = Math.max(...P.flatMap(p => p.v)), max = [.2, .4, .6, .8, 1].find(x => x >= top) || 1, C = ['var(--cust)', 'var(--hon)'];
   const X = v => l + (w - l - rr) * v / z, Y = p => t + (h - t - b) * (1 - p / max);
   let o = seg.map((q, j) => { const newWorld = j && q.r.world !== R[j - 1].world, mid = (X(q.from) + X(q.to)) / 2;
@@ -237,13 +237,13 @@ function drawHistory() {
   $('htab').innerHTML = `<thead><tr>${L.map((x, i) => `<th${i > 1 && i < 7 ? ' class="num"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>` + R.map((r, j) => { const n = r.rows.length, k = Math.max(1, Math.round(n / 3)), a = r.rows.slice(0, k), e = r.rows.slice(-k);
     const c = [runName(r.id), r.world || 'ไม่ระบุ', r.limit ? r.limit + '%' : 'คนละนิยาม', nf(sum(r.rows, 0)), pc(div(sum(a, 2), sum(a, 1)), 1), pc(div(sum(e, 2), sum(e, 1)), 1), e.some(x => x[4] == null) ? 'ไม่ได้เก็บ' : pc(div(sum(e, 4), sum(e, 3)), 1), cmp(r, R[j - 1])];
     return '<tr>' + c.map((x, i) => `<td data-l="${L[i]}"${i > 1 && i < 7 ? ' class="num"' : ''}>${esc(x)}</td>`).join('') + '</tr>'; }).join('') + '</tbody>';
-  const F = hist.fair?.rows || [];
-  $('hfair').hidden = F.length < 2;
-  $('hfair').textContent = `เทียบกันได้ตรง ๆ: ในโลกและเพดานเดียวกัน ทุจริตหลุด ${F.map(f => `${OFFICER[f.officer] || f.officer} ${pc(f.customer_win_rate, 1)}`).join(', ')} (เฉลี่ย ${F[0]?.seeds} ชุดสุ่ม นับครึ่งหลังของการรัน)`;
+  const F = hist.fair || [], who = f => OFFICER[f.officer] || f.officer;
+  $('hfair').hidden = !F.length;
+  $('hfair').innerHTML = '<b>คู่ที่เทียบกันได้ตรง ๆ</b> <span class="dim">ทุจริตที่หลุด ในโลกและกับลูกค้าแบบเดียวกัน เฉลี่ยหลายชุดสุ่ม</span><ul style="margin:4px 0 12px;padding-left:20px">' + F.map(f => `<li>โลก ${esc(f.world)}: ${f.rows.map(r => `${esc(who(r))} ${pc(r.customer_win_rate, 1)}`).join(' → ')}</li>`).join('') + '</ul>';
 }
 /* ความก้าวหน้าของเจ้าหน้าที่ นับทุกเคสของ run จึงไม่ขึ้นกับตัวกรองช่วงรอบ */
 const VERDICT = { '-1': ['หลุดน้อยลง', 'var(--off)'], 0: ['ยังไม่ต่างชัดเจน', 'var(--grey)'], 1: ['หลุดมากขึ้น', 'var(--cust)'] };
-const OFFICER = { fixed_rules: 'กฎตายตัว', learning: 'รุ่น 1', rule_maker: 'รุ่น 2', rewarded: 'รุ่น 3', preventive: 'รุ่น 4' };
+const OFFICER = { fixed_rules: 'กฎตายตัว', learning: 'รุ่น 1', rule_maker: 'รุ่น 2', rewarded: 'รุ่น 3', preventive: 'รุ่น 4', prudent: 'รุ่น 5' };
 function drawProgress() {
   const Q = (points || []).filter(p => p.k != null && p.pol != null && p.he), has3 = Q.length >= 6;
   const sat = (points || []).filter(p => p.ex != null);
@@ -251,7 +251,7 @@ function drawProgress() {
   if ($('prog').hidden) return;
   $('exam').hidden = sat.length < 2;
   if (sat.length > 1) {
-    const L = [...(exams || []).map(e => ({ t: `${OFFICER[e.who] || e.who} เฉลี่ย ${e.seeds} ชุดสุ่ม`, c: e.who === 'rewarded' ? 'var(--grey)' : 'var(--off)', v: e.at })), { t: 'การรันที่แสดงในหน้านี้', c: 'var(--ink)', v: sat.map(p => [p.z, p.ex]) }];
+    const L = [...(exams || []).map((e, i, a) => ({ t: `${OFFICER[e.who] || e.who} เฉลี่ย ${e.seeds} ชุดสุ่ม`, c: i < a.length - 1 ? 'var(--grey)' : 'var(--off)', v: e.at })), { t: 'การรันที่แสดงในหน้านี้', c: 'var(--ink)', v: sat.map(p => [p.z, p.ex]) }];
     const n = Math.max(...L.map(l => l.v.length)), P = Array.from({ length: n }, (_, i) => ({ z: (L.at(-1).v[i] || L.find(l => l.v[i]).v[i])[0], v: L.map(l => l.v[i]?.[1] ?? null) }));
     const lo = Math.floor(Math.min(...P.flatMap(p => p.v.filter(x => x != null))) * 10 - .001) / 10;
     $('exkey').innerHTML = L.map(l => `<span><i style="background:${l.c}"></i>${esc(l.t)} ${pc(l.v[0][1])} → ${pc(l.v.at(-1)[1])}</span>`).join('');
@@ -280,6 +280,36 @@ function drawProgress() {
   $('pgrows').innerHTML = G.rows.map(r => { const [t, c] = VERDICT[r.up]; return `<div class="prow" data-t="${esc(name(r))}\nช่วงต้น ${pc(r.a, 1)} (${nf(r.v[0][0])}/${nf(r.v[0][1])})\nช่วงกลาง ${pc(r.m, 1)} (${nf(r.v[1][0])}/${nf(r.v[1][1])})\nช่วงท้าย ${pc(r.b, 1)} (${nf(r.v[2][0])}/${nf(r.v[2][1])})"><span>${esc(name(r))}</span><span class="dum"><u style="left:${x(Math.min(r.a, r.b))};width:${x(Math.abs(r.d))};background:${c}"></u><i class="o" style="left:${x(r.a)};border-color:${c}"></i><i style="left:${x(r.b)};background:${c}"></i></span><span class="pv">${pc(r.a, 1)} → <b>${pc(r.b, 1)}</b><small>${t}</small></span></div>`; }).join('');
   for (const e of $('pgrows').children) { e.onpointermove = v => tip(v, e.dataset.t); e.onpointerleave = () => tip(); }
   $('pgtab').innerHTML = `<thead><tr><th>วิธี</th><th class="num">ต้น: ผ่าน/ลอง</th><th class="num">กลาง: ผ่าน/ลอง</th><th class="num">ท้าย: ผ่าน/ลอง</th><th class="num">ถูกหยุดช่วงท้าย</th><th class="num">q</th><th>สรุป</th></tr></thead><tbody>` + G.rows.map(r => `<tr><td>${esc(name(r))}</td>${r.v.map(c => `<td class="num">${nf(c[0])}/${nf(c[1])}</td>`).join('')}<td class="num">${pc(1 - r.b, 1)}</td><td class="num">${r.q < .001 ? '<0.001' : r.q.toFixed(3)}</td><td>${VERDICT[r.up][0]}</td></tr>`).join('') + '</tbody>';
+}
+/* หนี้เสียและเศรษฐกิจ มีตั้งแต่รุ่น 5 */
+const PHASE = { current: 'ปัจจุบัน', recession: 'ถดถอย', recovery: 'ฟื้นตัว', normal: 'ปกติ' };
+const SCENE = { normal: 'เศรษฐกิจปกติ', recession: 'ถดถอย', recession_no_motive: 'ถดถอย แต่ลูกค้าไม่มีแรงกดดัน' };
+function drawDebt() {
+  const Q = (points || []).filter(p => p.l), sum = (c, k) => c.reduce((a, x) => a + (x[k] || 0), 0), div = (a, n) => n ? a / n : null;
+  $('debt').hidden = Q.length < 3;
+  if (Q.length < 3) return;
+  const cut = i => Math.round(Q.length * i / 3), T3 = [0, 1, 2].map(i => Q.slice(cut(i), cut(i + 1))), p1 = x => pc(x, 1), baht = x => nf(Math.round(x));
+  const M = [['สินเชื่อที่กลายเป็นหนี้เสีย', 'd', 'l', p1], ['ตั้งใจเบี้ยว', 'ds', 'l', p1], ['ผ่อนไม่ไหว', 'dh', 'l', p1], ['เงินที่สูญ ต่อเงินที่ปล่อยกู้', 'cl', 'len', p1], ['กำไรต่อใบสมัคร (บาท)', 'pr', 'n', baht],
+    ['คนที่จะเป็นหนี้เสีย ถูกกันไว้เพราะเสี่ยงไม่ชำระ', 'bpr', 'bp', p1], ['คนที่จะจ่ายครบ แต่ถูกปฏิเสธเพราะเสี่ยงไม่ชำระ', 'gpr', 'gp', p1]];
+  $('dsum').innerHTML = '<thead><tr><th>ทุกเคสตั้งแต่เริ่ม</th><th class="num">ช่วงต้น</th><th class="num">ช่วงกลาง</th><th class="num">ช่วงท้าย</th></tr></thead><tbody>' + M.map(([t, a, b, f]) => `<tr><td>${t}</td>${T3.map(c => `<td class="num">${f(div(sum(c, a), sum(c, b)))}</td>`).join('')}</tr>`).join('') + '</tbody>';
+  const g = Math.max(1, Math.ceil(Q.length / 50)), P = [];
+  for (let i = Q.length; i > 0; i -= g) { const c = Q.slice(Math.max(0, i - g), i), l = sum(c, 'l'); P.unshift({ z: c.at(-1).z, ph: c.at(-1).ph, l, ps: sum(c, 'ps') / c.length, v: ['d', 'ds', 'dh'].map(k => sum(c, k) / l) }); }
+  const top = Math.max(...P.flatMap(p => p.v)), max = [.2, .4, .6, .8, 1].find(x => x >= top) || 1, slump = p => p.ph === 'recession', ph = p => PHASE[p.ph] || p.ph || 'ไม่ระบุ';
+  lines($('dl'), P, ['var(--ink)', 'var(--cust)', 'var(--hon)'], max, pc, i => `ถึงรอบ ${nf(P[i].z)} เศรษฐกิจ${ph(P[i])}\nหนี้เสีย ${p1(P[i].v[0])} จาก ${nf(P[i].l)} สัญญา\nตั้งใจเบี้ยว ${p1(P[i].v[1])}\nผ่อนไม่ไหว ${p1(P[i].v[2])}`, 0, slump);
+  lines($('dp'), P.map(p => ({ ...p, v: [p.ps] })), ['var(--ink)'], 1, x => x.toFixed(2), i => `ถึงรอบ ${nf(P[i].z)} เศรษฐกิจ${ph(P[i])}\nแรงกดดัน ${P[i].ps.toFixed(2)}`, 0, slump);
+  $('dtab').innerHTML = '<thead><tr><th>ถึงรอบ</th><th>เศรษฐกิจ</th><th class="num">แรงกดดัน</th><th class="num">สัญญา</th><th class="num">หนี้เสีย</th><th class="num">ตั้งใจเบี้ยว</th><th class="num">ผ่อนไม่ไหว</th></tr></thead><tbody>' + P.map(p => `<tr><td>${nf(p.z)}</td><td>${esc(ph(p))}</td><td class="num">${p.ps.toFixed(2)}</td><td class="num">${nf(p.l)}</td>${p.v.map(x => `<td class="num">${p1(x)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+  const table = (id, L, R) => { $(id).innerHTML = `<thead><tr>${L.map((x, i) => `<th${i ? ' class="num"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>` + R.map(c => '<tr>' + c.map((x, i) => `<td data-l="${L[i]}"${i ? ' class="num"' : ''}>${esc(x)}</td>`).join('') + '</tr>').join('') + '</tbody>'; };
+  const range = r => `${p1(r.default_rate)} (${p1(r.default_rate_min)}–${p1(r.default_rate_max)})`, C = comp || [], S = (scenes || []).filter(r => SCENE[r.scene]);
+  $('dcmp').hidden = C.length < 2;
+  if (C.length > 1) {
+    $('dcn').textContent = `ลูกค้าและโลกจำลองเดียวกัน เฉลี่ย ${C[0].seeds} ชุดสุ่ม ชุดละ ${nf(C[0].each)} ใบ นับครึ่งหลัง ในวงเล็บคือชุดต่ำสุดถึงสูงสุด`;
+    table('dct', ['เจ้าหน้าที่', 'หนี้เสีย', 'ทุจริตหลุด', 'เงินสูญ', 'สุจริตถูกสงสัยผิด', 'สุจริตถูกปฏิเสธทุกเหตุ', 'กำไรต่อใบ (บาท)'], C.map(r => [OFFICER[r.who] || r.who, range(r), p1(r.customer_win_rate), p1(r.credit_loss_rate), p1(r.false_alarm_rate), p1(r.false_reject_rate), baht(r.profit_thb_per_case)]));
+  }
+  $('dscn').hidden = !S.length;
+  if (S.length) {
+    $('dsn').textContent = `เจ้าหน้าที่${OFFICER[S[0].who] || S[0].who} เริ่มเรียนรู้ใหม่ทุกแบบ เฉลี่ย ${S[0].seeds} ชุดสุ่ม ชุดละ ${nf(S[0].each)} ใบ`;
+    table('dst', ['เศรษฐกิจ', 'หนี้เสีย', 'ตั้งใจเบี้ยว', 'ใบสมัครที่ทุจริต', 'ทุจริตหลุด', 'กำไรต่อใบ (บาท)'], S.map(r => [SCENE[r.scene], range(r), p1(r.strategic_rate), p1(r.fraud_share), p1(r.customer_win_rate), baht(r.profit_thb_per_case)]));
+  }
 }
 function markPath() {
   PP.forEach((p, i) => { $('p' + i).setAttribute('aria-pressed', p.key === selPath); });
@@ -459,11 +489,12 @@ function pickRule(id) { selRule = selRule === id ? null : id; if (selRule) { sel
 /* ---------- กราฟเส้น ---------- */
 let B = [];
 /* กราฟเส้นแกนเดียว: pts = [{ z: เลขรอบ, v: [ค่าของแต่ละเส้น] }] */
-function lines(s, pts, colors, max, fmt, tipText, min = 0) {
+function lines(s, pts, colors, max, fmt, tipText, min = 0, shade = null) {
   const w = s.clientWidth, h = 270, l = 44, r = 14, t = 12, b = 30, n = pts.length;
   const X = i => n < 2 ? (l + w - r) / 2 : l + (w - l - r) * i / (n - 1), Y = p => t + (h - t - b) * (1 - (p - min) / (max - min));
   let o = [0, .25, .5, .75, 1].map(q => min + q * (max - min)).map(p => `<line x1="${l}" x2="${w - r}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${l - 8}" y="${Y(p) + 4}" text-anchor="end">${fmt(p)}</text>`).join('');
   if (n) o += (n > 1 ? [0, n - 1] : [0]).map(i => `<text x="${X(i)}" y="${h - 8}" text-anchor="${i ? 'end' : n > 1 ? 'start' : 'middle'}">รอบ ${nf(pts[i].z)}</text>`).join('');
+  if (shade && n > 1) { const st = X(1) - X(0); o = pts.map((q, i) => shade(q) ? `<rect x="${Math.max(l, X(i) - st / 2)}" y="${t}" width="${Math.min(w - r, X(i) + st / 2) - Math.max(l, X(i) - st / 2) + .5}" height="${h - b - t}" fill="var(--plane)"/>` : '').join('') + o; }
   colors.forEach((c, j) => {
     const p = pts.map((q, i) => [X(i), q.v[j]]).filter(q => q[1] != null);
     if (p.length) o += `<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" points="${p.map(q => q[0].toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')}"/><circle cx="${p.at(-1)[0]}" cy="${Y(p.at(-1)[1])}" r="5" fill="${c}" stroke="var(--bg)" stroke-width="2"/>`;
@@ -530,7 +561,7 @@ function drawCases() {
 $('col').insertAdjacentHTML('beforeend', COLS.map(c => `<option value="${c}">${TH[c]}</option>`).join(''));
 for (const i of ['win', 'col', 'min', 'phi', 'by', 'side2', 'pby']) $(i).onchange = draw;
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'อัปเดตต่อ' : 'พักหน้าจอ'; $('pause').setAttribute('aria-pressed', paused); chrome(); };
-const ro = new ResizeObserver(() => { if (rows.length && !$('live').hidden) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawHistory(); drawWr(); drawPoints(); drawProgress(); drawPaths(); } });
+const ro = new ResizeObserver(() => { if (rows.length && !$('live').hidden) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawHistory(); drawWr(); drawPoints(); drawProgress(); drawDebt(); drawPaths(); } });
 ro.observe($('wr')); ro.observe(svg);
 
 /* ---------- เมนูรายงาน (ไม่มีไฟล์รายงานก็ไม่แสดงเมนู) ---------- */

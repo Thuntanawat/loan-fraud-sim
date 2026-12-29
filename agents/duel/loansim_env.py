@@ -39,6 +39,14 @@ class LoansimEnv:
         self.costs = {k: v["cost"] for k, v in cfg["checks"].items()}
         self.mandatory, self.max_rounds = cfg["process"]["mandatory_checks"], cfg["process"]["max_rounds"]
 
+        if "economy" in cfg:        # worlds from v3 on
+            self.economy = self.sim.economy
+            self.repayment = self._repayment
+
+    def _repayment(self, case):
+        """What becomes of the loan if it is approved: (what the lender will see month by month, what stays hidden)."""
+        return self.sim.repay(case.app["application_id"])
+
     # The simulation keeps its own seeded generator, saved by dump(); `rng` is not needed here.
     def honest(self, rng):
         return [Case(*self.sim.honest_application())]

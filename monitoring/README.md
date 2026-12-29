@@ -26,3 +26,7 @@ python3 server.py --source sample                   # ข้อมูลตั�
 - วิธีคิดสถิติอยู่ท้ายหน้าเว็บ และใน `web/stats.js`
 
 ทดสอบ: `python3 -m unittest discover tests` และ `node tests/test_stats.js`
+
+## หนี้เสียและภาวะเศรษฐกิจ (ตั้งแต่รุ่น 5)
+
+ส่วนนี้ขึ้นเองเมื่อ `metrics.jsonl` มี `loans` และ `defaults` อัตราหนี้เสียนับจากสินเชื่อที่อนุมัติ ตารางเทียบเจ้าหน้าที่อ่านจาก `evaluation.json` และตารางเศรษฐกิจอ่านจาก `economy.json` ที่อยู่ข้างกัน ผลการผ่อนเป็นเฉลยที่ซ่อนไว้ ห้ามให้ Agent เจ้าหน้าที่อ่าน

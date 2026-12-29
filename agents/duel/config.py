@@ -4,16 +4,19 @@ import json
 
 DEFAULTS = {
     "seed": 20261228,
+    "learn_from": "",                 # learned.json or checkpoint.json of an earlier run: its agents carry on here
     "environment": "auto",            # auto | loansim | standin
-    "world": "v2_1",                  # loansim only: v1 = first ten fraud types, v2 = patterns across applications too,
+    "world": "v3",                    # loansim only: v3 = v2_1 with an economy that moves and loans that are repaid or not
+                                      # (v3_normal, v3_current, v3_recession hold one phase), v1 = first ten fraud types, v2 = patterns across applications too,
                                       # v2_1 = v2 with two giveaways of the simulator removed
     "honest_share": 0.7,              # GUESS: share of traffic that is honest
     "max_attempts_per_campaign": 0,   # 0 = the customer retries until approved
     "audit_delay_cases": 200,         # GUESS: truth is learnt this many cases later
     "audit_rate_approved": 1.0,       # GUESS: approved loans always reveal the truth later
     "audit_rate_rejected": 0.3,       # GUESS: only some rejected cases are investigated
+    "loan_watch_months": 6,           # GUESS: a loan that has held this long counts as good
     "customer": {
-        "kind": "inventive",          # inventive (version 2) | basic (version 1)
+        "kind": "motivated",          # motivated (inventive, plus economic pressure) | inventive (version 2) | basic (version 1)
         "fraud_types": "all",         # all | original (the first ten, without tactics)
         "novelty_prize": 0.3,         # extra points the first time a combination gets through
         "archive": 600,               # combinations remembered
@@ -23,11 +26,23 @@ DEFAULTS = {
         # Reward in points. Learning uses points / (reward_approved + reward_illicit), so only the proportions matter.
         "reward_approved": 1.0,       # for every fraud that gets approved
         "reward_illicit": 1.0,        # times the share of the money the truth would not have earned
+        "reward_size": 1.0,           # for the size of the illicit money, on a log scale up to the next line
+        "size_full_thb": 1000000,     # GUESS
         "attempt_cost": 0.05,         # GUESS: small loss for every failed attempt
         "adapt_strength": 1.0,
+        "motive": {                   # all GUESSES: no source gives these sizes. Pressure runs from 0 to 1
+            "squeeze_full": 0.20,     # living costs this far ahead of income count as full squeeze
+            "squeeze_weight": 0.6,
+            "recession_weight": 0.4,
+            "more_fraud": 0.5,        # at full pressure this much more of the traffic is fraud
+            "in_need_share": 0.5,     # at full pressure this share of campaigns is run by ordinary people in need
+            "money_matters": 1.0,     # at full pressure the illicit money counts this much more
+            "refusals_to_despair": 4, # refusals in a row until a customer at full pressure is fully desperate
+            "less_deterred": 0.8,     # at full pressure a refusal costs this much less
+        },
     },
     "officer": {
-        "kind": "preventive",         # preventive (version 4) | rewarded (version 3) | rules (version 2) | score (version 1)
+        "kind": "prudent",            # prudent (version 5) | preventive (version 4) | rewarded (version 3) | rules (version 2) | score (version 1)
         # Reward in points, paid when an audit reveals the truth.
         "reward_blocked": 1.0,        # for every fraud refused
         "cost_honest_refused": 0.5,   # GUESS: for every eligible honest applicant refused as a suspect
@@ -40,6 +55,13 @@ DEFAULTS = {
         "trees_depth": 4,
         "trees_every": 1000,          # audits between two rounds of growing them
         "trees_memory": 6000,         # audited cases they are grown on
+        # Version 5: loans that will not be repaid.
+        "reward_default_avoided": 1.0,
+        "cost_good_payer_refused": 0.25,  # GUESS: profit on a good loan against the loss on a bad one
+        "max_good_payers_refused": 0.10,  # GUESS: share of good payers it may turn away for this reason
+        "probe_rate": 0.05,           # GUESS: share of such refusals approved after all, to go on learning
+        "loans_before_refusing": 600,
+        "trees_every_loans": 1000,
         "rules_every": 250,           # audits between two looks for new rules
         "rule_memory": 3000,          # audited approved loans searched for patterns
         "rule_conditions": 3,         # conditions in one rule, so that people can read it

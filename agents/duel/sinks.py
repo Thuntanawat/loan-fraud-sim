@@ -72,8 +72,16 @@ class KnowledgeSink:
         truth = {k: v for k, v in truth.items() if not k.startswith("_")}
         truth.update(agent_version=extra["customer"], episode_no=extra["campaign"] if truth["is_fraud"] else None,
                      attempt_no=extra["attempt"])
-        self.batch.append({"application": app, "verifications": vers, "decisions": decisions, "truth": truth,
-                           "outcome": {"application_id": app["application_id"], "eligible_on_truth": bool(extra["eligible"])}})
+        outcome = {"application_id": app["application_id"], "eligible_on_truth": bool(extra["eligible"])}
+        case = {"application": app, "verifications": vers, "decisions": decisions, "truth": truth, "outcome": outcome}
+        if extra["repayment"]:
+            seen, hidden = extra["repayment"]
+            ok = extra["approved"]
+            outcome.update(would_default=seen["defaulted"], default_type=hidden["default_type"], defaulted=ok and seen["defaulted"],
+                           **{k: hidden[k] if ok else 0 for k in ("credit_loss_thb", "kept_thb", "profit_thb")})
+            if ok:
+                case["repayment"] = seen
+        self.batch.append(case)
 
     def flush(self):
         if self.batch:

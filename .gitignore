@@ -8,3 +8,5 @@ __pycache__/
 risk_flat*.csv
 simulation/runs/
 monitoring/sample_run/
+agents/results/**/checkpoint.json
+agents/results/**/learned.json

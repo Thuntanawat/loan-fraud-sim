@@ -21,9 +21,11 @@ from duel.inventor import InventiveCustomer, signature
 from duel import exam, trees
 from duel.officer import LearningOfficer, RuleOfficer
 from duel.preventive import PreventiveOfficer
+from duel.prudent import PrudentOfficer
 from duel.rewarded import RewardedOfficer
 from duel.rules import RuleMakingOfficer, fires
 from duel.runner import Runner
+from duel.motive import OWN_LIES, MotivatedCustomer, pressure
 
 HAVE_SIM = os.path.isdir(os.path.join(ROOT, "..", "simulation", "loansim"))
 ENVS = ["standin"] + ["loansim"] * HAVE_SIM
@@ -45,7 +47,7 @@ def play(d, n):
     return d
 
 
-class SpyOfficer(PreventiveOfficer):
+class SpyOfficer(PrudentOfficer):
     def choose_checks(self, app, *a):
         assert "is_fraud" not in json.dumps(app) and "true_" not in json.dumps(app) and "manipulations" not in json.dumps(app)
         return super().choose_checks(app, *a)
@@ -244,6 +246,95 @@ class TestDuel(unittest.TestCase):
         for _ in range(100):
             d.step()
         self.assertGreaterEqual(d.window["checks"]["identity_check"], d.window["cases"])
+
+    def test_without_pressure_the_customer_is_unchanged(self):
+        for env in ENVS:
+            runs = []
+            for kind in ("inventive", "motivated"):
+                c = cfg(environment=env)
+                c["customer"]["kind"] = kind
+                d = Duel(c)
+                d.env.economy = lambda: {"phase": "normal", "income_index": 1.1, "cost_index": 1.05, "recession": 0.0}
+                runs.append([(r["fraud"], r["fraud_approved"], r["customer_points"]) for r in play(d, 1500).rows])
+            self.assertEqual(*runs)
+
+    def test_pressure_brings_more_fraud_and_people_in_need(self):
+        c = cfg(environment=ENVS[-1])
+        m = c["customer"]["motive"]
+        hard = {"phase": "recession", "income_index": 1.0, "cost_index": 1.3, "recession": 1.0}
+        self.assertEqual(pressure(hard, m), 1)
+        self.assertEqual(pressure(None, m), 0)
+        self.assertGreater(pressure(dict(hard, cost_index=1.1, recession=0), m), pressure(dict(hard, cost_index=1.1, income_index=1.05, recession=0), m))
+        d, plans = Duel(c), []
+        d.env.economy = lambda: hard
+        propose = d.customer.propose
+        d.customer.propose = lambda rng: plans.append(propose(rng)) or plans[-1]
+        for _ in range(2000):
+            d.step()
+        self.assertAlmostEqual(len(plans) / 2000, .45, delta=.04)
+        self.assertGreater(len({signature(p) for p in plans}), 300)
+        need = [p for p in plans if p["who"] == "in_need"]
+        # The first attempt of a campaign is still a calm one; despair comes with refusals.
+        first = [p for i, p in enumerate(plans) if p["who"] == "in_need" and p["refused"] == 0]
+        self.assertGreater(max(len(p["manipulations"]) for p in need), 2)
+        self.assertFalse({x["type"] for p in need for x in p["manipulations"]} <= set(OWN_LIES))
+        self.assertGreater(len(need), 100)
+        for p in first:
+            self.assertLessEqual(len(p["manipulations"]), 2)
+            self.assertTrue({x["type"] for x in p["manipulations"]} <= set(OWN_LIES))
+        u = MotivatedCustomer(c["customer"])
+        calm = u.worth(.5, 1e5)
+        u.feel(hard)
+        self.assertGreater(u.worth(.5, 1e5), calm)
+        self.assertLess(u.fail_cost, c["customer"]["attempt_cost"])
+
+    def test_new_run_carries_on_from_what_older_agents_learned(self):
+        """Version 4 agents from another world hand over to today's: knowledge stays, names and cases do not."""
+        c = cfg(environment=ENVS[-1], world="v2_1", exam_every=0)
+        c["officer"]["kind"], c["customer"]["kind"] = "preventive", "inventive"
+        old = play(Duel(c), 3000)
+        new = Duel(cfg(environment=ENVS[-1], exam_every=0))
+        new.inherit(json.loads(json.dumps(old.learned())), "v4")
+        self.assertEqual(new.officer.model.w, old.officer.model.w)
+        self.assertEqual(new.officer.seen, old.officer.seen)
+        self.assertEqual(new.officer.file, {})
+        self.assertEqual(new.customer.archive, old.customer.archive)
+        self.assertEqual(set(new.customer.logit), set(new.env.fraud_types))
+        self.assertEqual((new.cases, new.before["cases"], new.before["runs"][0]["run"]), (0, old.cases, "v4"))
+        play(new, 1000)
+        self.assertEqual(new.rows[-1]["cases_with_earlier_runs"], old.cases + new.rows[-1]["total_cases"])
+        self.assertNotIn("true_", json.dumps(new.learned()["officer"]))
+
+    @unittest.skipUnless(HAVE_SIM, "simulation not found")
+    def test_officer_hears_of_a_default_only_when_it_is_old_enough(self):
+        d = Duel(cfg(environment="loansim", exam_every=0))
+        heard, due = [], []
+        d.officer.learn_loan = lambda memo, bad: heard.append(d.env.economy and d.env.sim.now())
+        for _ in range(1500):
+            d.step()
+            due = [x[0] for x in d.loans]
+        self.assertEqual(heard, [])         # a few weeks in, no loan is six months old
+        self.assertGreater(len(due), 300)
+        first = datetime.datetime.fromisoformat(min(due))
+        self.assertGreater((first - datetime.datetime.fromisoformat("2027-01-04T08:00:00+07:00")).days, 178)
+        self.assertGreater(sum(r["defaults"] for r in d.rows), 0)
+
+    def test_refusal_for_repayment_risk_is_not_an_accusation(self):
+        o = PrudentOfficer(cfg()["officer"])
+        env = make_env(ENVS[-1], 3, "v3")
+        import random
+        rng, codes = random.Random(1), []
+        o.threshold, o.limit = 2.0, 0.0
+        for _ in range(200):
+            case = env.honest(rng)[0]
+            vers = [env.check(case, k, 1, rng) for k in env.mandatory]
+            a = env.assess(case.app, vers)
+            out = o.decide(case.app, vers, a)
+            if not a["policy_failures"]:
+                codes.append(out[2][0]["code"] if out[2] else "approved")
+                self.assertEqual(o.remember(out[3], out[1], False)["rule"], codes[-1] == "REPAYMENT_RISK")
+        self.assertEqual(set(codes), {"REPAYMENT_RISK", "approved"})     # the approved ones are probes
+        self.assertLess(codes.count("approved") / len(codes), .15)
 
     def test_budget_never_passed(self):
         clock = [datetime.datetime(2027, 1, 1)]

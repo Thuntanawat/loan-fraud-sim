@@ -16,7 +16,7 @@ import time
 
 from . import config
 from .budget import Budget
-from .engine import Duel
+from .engine import Duel, knowledge
 from .env import make_env
 from .sinks import make_sink
 
@@ -70,6 +70,8 @@ class Runner:
         if saved:
             self.duel.restore(saved["duel"])
             self.budget.restore(saved["budget"])
+        elif self.cfg["learn_from"]:
+            self.duel.inherit(*knowledge(self.cfg["learn_from"]))
         # Drop chart rows and case lines written after the last checkpoint: they will be replayed.
         rows = []
         if os.path.exists(self.p["metrics"]):
@@ -99,6 +101,7 @@ class Runner:
             save_json(os.path.join(self.state, "rules.json"), {"audits_seen": self.duel.officer.seen, "rules": self.duel.officer.summary(),
                                                                "log": self.duel.officer.log})
         save_json(self.p["check"], {"duel": self.duel.dump(), "budget": self.budget.dump(), "sink": mark, "config": self.cfg})
+        save_json(os.path.join(self.state, "learned.json"), self.duel.learned())
         if self.duel.rows:
             self.last = self.duel.rows[-1]
             self.duel.rows = []
@@ -113,7 +116,7 @@ class Runner:
         last = self.last or {}
         save_json(self.p["status"], {
             "state": state, "pid": os.getpid(), "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "run_id": self.run_id,
-            "environment": self.duel.env.name, "recording_to": self.sink.name, "cases": self.duel.cases,
+            "environment": self.duel.env.name, "recording_to": self.sink.name, "cases": self.duel.cases, "earlier_runs": self.duel.before["runs"],
             "campaigns_won_by_customer": self.duel.campaign - 1, "current_attempt": self.duel.attempt,
             "customer_win_rate": last.get("customer_win_rate"), "false_reject_rate": last.get("false_reject_rate"),
             "spent_usd": self.budget.spent, "disk_mb": round(used, 1) if used is not None else None, "note": self.note})

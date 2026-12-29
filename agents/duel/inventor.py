@@ -32,6 +32,7 @@ class InventiveCustomer(LearningCustomer):
         self.archive = {}       # signature -> {"plan", "value", "tries", "wins"}
         self.tries = {}         # signature -> times used, for the novelty prize
         self.way_value = dict.fromkeys(WAYS, .1)
+        self.desperate = 0.0    # 0 to 1: how far this customer turns away from what it knows, see motive.py
         self.first_wins = 0     # combinations that got through for the first time
 
     def bind(self, env):
@@ -43,12 +44,20 @@ class InventiveCustomer(LearningCustomer):
             self.usual.setdefault(t, .35)
         self.tactic_logit = {k: [1.0] + [0.0] * (len(v) - 1) for k, v in self.tactics.items()}   # option 0 = "do nothing special"
 
+    def catch_up(self, env):
+        """After taking over older knowledge: adds the fraud types and tactics it did not know."""
+        old = self.tactic_logit
+        self.bind(env)
+        self.tactic_logit = {k: old[k] if len(old.get(k, ())) == len(v) else v for k, v in self.tactic_logit.items()}
+
     # ---- coming up with a plan
     def propose(self, rng):
         have = [a for a in self.archive.values() if a["wins"]]
         ways = WAYS if len(have) >= 5 else ["policy", "invent"]
         p = softmax([self.way_value[w] * 6 for w in ways])
         way = rng.choices(ways, [.6 * q + .4 / len(ways) for q in p])[0]
+        if self.desperate and rng.random() < self.desperate * .5:
+            way = rng.choice([w for w in ways if w in ("mutate", "cross", "invent")])
         plan = getattr(self, "_" + way)(rng, have)
         plan["way"] = way
         return plan
@@ -122,14 +131,14 @@ class InventiveCustomer(LearningCustomer):
         sig, way = signature(plan), plan["way"]
         n = self.tries.get(sig, 0)
         self.tries[sig] = n + 1
-        fresh = self.cfg["novelty_prize"] / (1 + n) ** .5 if approved else 0
-        reward = (gain + fresh if approved else -self.cfg["attempt_cost"]) / self.scale
+        fresh = self.cfg["novelty_prize"] / (1 + n) ** .5 * (1 + self.desperate) if approved else 0
+        reward = (gain + fresh if approved else -self.fail_cost) / self.scale
         self.way_value[way] += .02 * (reward - self.way_value[way])
         cell = self.archive.setdefault(sig, {"plan": None, "value": reward, "tries": 0, "wins": 0})
         self.first_wins += approved and not cell["wins"]
         cell["tries"] += 1
         cell["wins"] += approved
-        cell["value"] += max(.15, 1 / cell["tries"]) * ((gain if approved else -self.cfg["attempt_cost"]) / self.scale - cell["value"])
+        cell["value"] += max(.15, 1 / cell["tries"]) * ((gain if approved else -self.fail_cost) / self.scale - cell["value"])
         if approved or cell["plan"] is None:
             cell["plan"] = {k: plan[k] for k in ("collateral_type", "manipulations", "tactics")}
         if len(self.archive) > self.cfg["archive"]:

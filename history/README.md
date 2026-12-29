@@ -8,8 +8,9 @@
 | 2 | Agent รุ่น 2 (29 ธ.ค. 2569 02:42) | 49,025 | [`agents/results/v2/`](../agents/results/v2/) | `agents-v2/` |
 | 3 | Agent รุ่น 3 (29 ธ.ค. 2569 03:17) | 49,029 | [`agents/results/v3/`](../agents/results/v3/) | `agents-v3/` |
 | 4 | Agent รุ่น 4 (29 ธ.ค. 2569 10:23) | 49,033 | [`agents/results/v4/`](../agents/results/v4/) | `agents-v4/` |
+| 5 | Agent รุ่น 5 เรียนต่อจากรุ่น 4 (29 ธ.ค. 2569 11:38) | 99,042 | [`agents/results/v5/`](../agents/results/v5/) | `agents-v5/` |
 
-จำนวนใบสมัครนับจาก `metrics.jsonl` ซึ่งนับทุกเคส ส่วนฐานข้อมูลสุ่มเก็บรายละเอียดไว้ราว 11,000 ใบต่อรอบ ผลวิเคราะห์ทุกรุ่นอยู่ใน [`analysis/results/`](../analysis/results/)
+จำนวนใบสมัครนับจาก `metrics.jsonl` ซึ่งนับทุกเคส ส่วนฐานข้อมูลสุ่มเก็บรายละเอียดไว้ราว 11,000 ใบต่อรอบ (รุ่น 5 เก็บ 24,854 ใบ) ผลวิเคราะห์ทุกรุ่นอยู่ใน [`analysis/results/`](../analysis/results/)
 
 ผลจำลองที่เจ้าหน้าที่ใช้กฎคงที่ ยังไม่มี Agent แข่งกัน:
 
@@ -24,15 +25,20 @@ xz -dk history/agents-v4/knowledge.db.xz
 python3 monitoring/server.py --db history/agents-v4/knowledge.db
 ```
 
-## เก็บผลรอบใหม่ และรันต่อจากเดิม
+## เรียนรู้ต่อจากรอบล่าสุด
 
 ```bash
-python3 history/add_run.py /var/lib/loan-sim/run-001 agents-v5      # หลังสั่ง duel stop
-python3 history/add_run.py --restore agents-v5 /var/lib/loan-sim/run-002
+python3 history/add_run.py --restore agents-v5 /var/tmp/v5
 ```
 
-โฟลเดอร์ที่กู้คืนมี `checkpoint.json` จึงสั่ง `duel start` แล้ว Agent เรียนรู้ต่อจากจุดเดิมได้ ถ้าใช้โค้ดและ config เดิม
+แล้วตั้ง `"learn_from": "/var/tmp/v5/learned.json"` ใน config ของรอบใหม่ (เช่นใน `agents/deploy/loan-duel.json`) ทั้งสองฝ่ายจะเริ่มจากความรู้เดิม และ `cases_with_earlier_runs` นับต่อเนื่อง วิธีนี้ใช้ข้ามรุ่นของโค้ดได้ ถ้าไม่ตั้ง Agent จะเริ่มเรียนใหม่จากศูนย์
 
-รุ่น 3 และ 4 มี checkpoint เก็บไว้ รุ่น 4 ทดสอบแล้วว่ากู้คืนและรันต่อด้วยโค้ดปัจจุบันได้ ส่วนรุ่น 3 ต้องใช้โค้ดของรุ่นนั้น รุ่น 1 และ 2 ไม่มี checkpoint เหลืออยู่ จึงดูผลย้อนหลังได้อย่างเดียว
+ถ้าต้องการรันต่อในรอบเดิม ให้สั่ง `duel start --state /var/tmp/v5` ได้เลย แต่ต้องใช้โค้ดของรุ่นนั้น รุ่น 3 และ 4 ก็มี checkpoint ส่วนรุ่น 1 และ 2 ไม่มีเหลืออยู่ จึงดูผลย้อนหลังได้อย่างเดียว
 
-`checkpoint.json` มีเฉลยของระบบจำลองอยู่ข้างใน ห้ามให้ Agent เจ้าหน้าที่อ่าน
+## เก็บผลรอบใหม่
+
+```bash
+python3 history/add_run.py /var/lib/loan-sim/run-001 agents-v6      # หลังสั่ง duel stop
+```
+
+`checkpoint.json` และ `knowledge.db` มีเฉลยของระบบจำลองอยู่ข้างใน ห้ามให้ Agent เจ้าหน้าที่อ่าน

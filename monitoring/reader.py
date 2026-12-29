@@ -226,7 +226,14 @@ def read_points(path, keep=2000):
                              **{a: m[b] for a, b in (("k", "fraud_approved"), ("pol", "fraud_policy_reject"),
                                                      ("he", "honest_eligible"), ("fa", "false_alarm"),
                                                      # ทุจริตที่ผ่านและได้เงินเกินสิทธิ์, ผลสอบ (มีเฉพาะช่วงที่สอบ)
-                                                     ("g", "fraud_approved_gain"), ("ex", "exam_fraud_blocked_rate")) if b in m}})
+                                                     ("g", "fraud_approved_gain"), ("ex", "exam_fraud_blocked_rate"),
+                                                     # สินเชื่อที่อนุมัติ, เงินปล่อยกู้, หนี้เสีย, ตั้งใจเบี้ยว, ผ่อนไม่ไหว, เงินสูญ, กำไร (ตั้งแต่รุ่น 5)
+                                                     ("l", "loans"), ("len", "lent_thb"), ("d", "defaults"), ("ds", "defaults_strategic"), ("dh", "defaults_hardship"),
+                                                     ("cl", "credit_loss_thb"), ("pr", "profit_thb"),
+                                                     # คนที่จะจ่ายครบและคนที่จะเป็นหนี้เสีย กับจำนวนที่ถูกปฏิเสธเพราะเสี่ยงไม่ชำระหนี้
+                                                     ("gp", "good_payers"), ("gpr", "good_payers_refused"), ("bp", "bad_payers"), ("bpr", "bad_payers_refused"),
+                                                     ("ps", "pressure"), ("xb", "exam_bad_payers_found_rate")) if b in m},
+                             **({"ph": max(m["phases"], key=m["phases"].get)} if m.get("phases") else {})})
     return rows[-keep:]
 
 
@@ -242,6 +249,17 @@ def read_exams(path):
     return out
 
 
+RATES = ("customer_win_rate", "fraud_share", "false_alarm_rate", "false_reject_rate", "default_rate", "strategic_rate", "default_rate_honest", "credit_loss_rate", "profit_thb_per_case")
+
+
+def read_compare(path):
+    """evaluation.json และ economy.json: ค่าเฉลี่ยทุกชุดสุ่มของแต่ละแถว เฉพาะไฟล์ที่วัดหนี้เสีย พร้อมค่าต่ำสุดและสูงสุดของอัตราหนี้เสีย"""
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    return [{"who": g["officer"], "scene": g.get("scenario"), "seeds": g["seeds"], "each": g["cases_each"],
+             **{k: round(g[k], 4) for k in (*RATES, "default_rate_min", "default_rate_max") if k in g}}
+            for g in (d if isinstance(d, list) else []) if "default_rate" in g]
+
+
 def history_files(root):
     """ผลที่เก็บไว้ของทุกรุ่น: agents/results/ คือรุ่น 1 และ agents/results/vN/ คือรุ่น N"""
     base = Path(root) / "agents" / "results"
@@ -251,7 +269,7 @@ def history_files(root):
 def read_history(root, notes=None, current=None, points=40):
     """ประวัติต่อเนื่องของทุกรุ่น เรียงตามเวลาที่รัน แต่ละแถว = [ใบสมัคร, ทุจริต, ทุจริตผ่าน, สุจริตที่ควรผ่าน, สงสัยผิด หรือ null]
     current = metrics.jsonl ของการรันที่กำลังแสดง ต่อท้ายให้ถ้ายังไม่ได้เก็บเป็นรุ่น"""
-    out, seen, fair = [], set(), None
+    out, seen, fair = [], set(), []
     for name, p in [*history_files(root).items(), *([("now", Path(current))] if current and Path(current).exists() else [])]:
         rows = [json.loads(x) for x in p.read_bytes().splitlines(keepends=True) if x.endswith(b"\n")]
         rows = [m for m in rows if m.get("cases")]
@@ -263,14 +281,17 @@ def read_history(root, notes=None, current=None, points=40):
         if ev.exists() and isinstance(d := json.loads(ev.read_text(encoding="utf-8")), list) and d:
             world = d[-1].get("environment", "").replace("loansim-", "").replace("loansim", "v1").replace("_", ".")
             same = [g for g in d if g.get("customer") == d[-1].get("customer") and g.get("environment") == d[-1].get("environment")]
-            if len(same) > 1 and name != "now":   # สองรุ่นที่แข่งในเงื่อนไขเดียวกันจริง ๆ จากรุ่นล่าสุดที่มี
-                fair = {"in": name, "rows": [{k: g.get(k) for k in ("officer", "seeds", "customer_win_rate", "false_alarm_rate")} for g in same]}
+            if len(same) > 1 and name != "now":   # รุ่นก่อนกับรุ่นใหม่ที่แข่งในเงื่อนไขเดียวกันจริง ๆ
+                fair.append({"in": name, "world": world, "rows": [{k: g.get(k) for k in ("officer", "seeds", "customer_win_rate", "false_alarm_rate")} for g in same[-2:]]})
         if rep.exists() and (m := re.search(r"เพดาน (\d+)%", rep.read_text(encoding="utf-8"))):
             limit = int(m[1])
         g = max(1, -(-len(rows) // points))
+        st = p.with_name("status.json")   # รุ่นที่เรียนรู้ต่อจากรุ่นก่อน
+        after = (json.loads(st.read_text(encoding="utf-8")).get("earlier_runs") or []) if st.exists() else []
         total = lambda c, k: sum(m[k] for m in c) if all(k in m for m in c) else None
-        out.append({"id": name, "world": world, "limit": limit, "note": (notes or {}).get(name), "at": rows[0].get("at"),
+        out.append({"id": name, "world": world, "limit": limit, "note": (notes or {}).get(name), "at": rows[0].get("at"), "after": after[-1]["run"] if after else None,
                     "rows": [[total(c, k) for k in ("cases", "fraud", "fraud_approved", "honest_eligible", "false_alarm")]
                              for c in (rows[i:i + g] for i in range(0, len(rows), g))]})
     out.sort(key=lambda r: r["at"] or "")
+    fair.sort(key=lambda f: next((i for i, r in enumerate(out) if r["id"] == f["in"]), 0))
     return {"runs": out, "fair": fair}

@@ -9,6 +9,9 @@
 plus three that use the truth and serve scoring only, never the officer:
 eligible(case), entitled_amount(case), dump()/restore(state).
 
+Optional: economy() -> {"phase", "income_index", "cost_index", "recession"}, public knowledge that sets the
+customer's motive. Without it times are normal.
+
 A Case keeps the officer's view (`app`) apart from the hidden `truth`.
 Officers are only ever given `case.app` and verification records.
 Every call takes its own seeded `rng`, so a restarted run replays exactly.

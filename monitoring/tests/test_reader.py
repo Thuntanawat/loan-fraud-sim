@@ -4,7 +4,7 @@ import json, sqlite3, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from reader import FILES, DbReader, RunReader, read_exams, read_history, read_points
+from reader import FILES, DbReader, RunReader, read_compare, read_exams, read_history, read_points
 
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 KB = ROOT.parent / "knowledge"
@@ -85,8 +85,19 @@ class T(unittest.TestCase):
         h = read_history(self.d, {"v2": "x"}, self.d / "live" / "metrics.jsonl", points=1)
         self.assertEqual([(r["id"], r["world"], r["limit"], r["note"]) for r in h["runs"]], [("v1", None, None, None), ("v2", "v2.1", 10, "x"), ("now", None, None, None)])
         self.assertEqual([r["rows"] for r in h["runs"][:2]], [[[2000, 800, 200, 600, None]], [[2000, 800, 200, 600, 60]]])
-        self.assertEqual([r["officer"] for r in h["fair"]["rows"]], ["a", "b"])
+        self.assertEqual([r["officer"] for r in h["fair"][0]["rows"]], ["a", "b"])
         self.assertEqual(len(read_history(self.d, None, b / "v2" / "metrics.jsonl")["runs"]), 2)
+
+    def test_compare_keeps_only_rows_with_debt(self):
+        p = self.d / "c.json"
+        base = {"officer": "a", "seeds": 4, "cases_each": 10}
+        p.write_text(json.dumps([base, {**base, "scenario": "normal", "default_rate": .123456}]))
+        self.assertEqual(read_compare(p), [{"who": "a", "scene": "normal", "seeds": 4, "each": 10, "default_rate": .1235}])
+
+    def test_points_carry_debt_and_main_phase(self):
+        p = self.d / "m.jsonl"
+        p.write_text(json.dumps({"total_cases": 9, "cases": 9, "fraud": 1, "fraud_approved": 0, "loans": 5, "defaults": 2, "phases": {"normal": 1, "recession": 8}}) + "\n")
+        self.assertEqual(read_points(p), [{"z": 9, "n": 9, "fraud": 1, "k": 0, "l": 5, "d": 2, "ph": "recession"}])
 
     def test_exams_average_over_seeds(self):
         p = self.d / "e.json"

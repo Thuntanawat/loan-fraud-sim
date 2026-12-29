@@ -4,13 +4,14 @@ python3 build_demo.py [โฟลเดอร์ run หรือไฟล์ kno
 import json, os, shutil, sys, tempfile
 from pathlib import Path
 import make_sample, reports
-from reader import DbReader, RunReader, history_files, read_exams, read_history, read_points, read_rules
+from reader import DbReader, RunReader, history_files, read_compare, read_exams, read_history, read_points, read_rules
 
 H = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("LOAN_SIM", H.parent))
 D = H / "demo"
 cfg = json.loads((H / "config.json").read_text(encoding="utf-8"))
-FILES = {"rules": (read_rules, "rules.json"), "points": (read_points, "metrics.jsonl"), "exams": (read_exams, "evaluation.json")}
+FILES = {"rules": (read_rules, "rules.json"), "points": (read_points, "metrics.jsonl"), "exams": (read_exams, "evaluation.json"),
+         "compare": (read_compare, "evaluation.json"), "scenes": (read_compare, "economy.json")}
 
 
 def read_all(reader):

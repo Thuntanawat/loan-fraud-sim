@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import reports
-from reader import FILES, DbReader, RunReader, history_files, read_exams, read_history, read_points, read_rules
+from reader import FILES, DbReader, RunReader, history_files, read_compare, read_exams, read_history, read_points, read_rules
 
 HERE = Path(__file__).resolve().parent
 PAGE = 4000
@@ -88,7 +88,8 @@ class Store:
     def load_side(self):
         """ไฟล์ที่ duel เขียนไว้ข้างฐานข้อมูล: กฎของเจ้าหน้าที่ และคะแนน reward"""
         folder = Path(self.args.state) if self.args.state else self.run.parent if self.run and self.run.is_file() else None
-        files = {"rules": (read_rules, "rules.json"), "points": (read_points, "metrics.jsonl"), "exams": (read_exams, "evaluation.json")}
+        files = {"rules": (read_rules, "rules.json"), "points": (read_points, "metrics.jsonl"), "exams": (read_exams, "evaluation.json"),
+                 "compare": (read_compare, "evaluation.json"), "scenes": (read_compare, "economy.json")}
         at = {k: folder / name for k, (_, name) in files.items() if folder and (folder / name).exists()}
         old = history_files(self.args.reports)
         v = "|".join(str(p.stat().st_mtime_ns) for p in [*at.values(), *old.values()]) or "0"

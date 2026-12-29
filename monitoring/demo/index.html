@@ -66,7 +66,7 @@ details{margin:12px 0}summary{cursor:pointer;min-height:32px;font-size:15px}
 footer{background:var(--plane);padding:24px 0 48px;margin-top:32px}footer li{margin:4px 0}footer ul{padding-left:20px;margin:8px 0;max-width:80ch}
 @media(max-width:940px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){#rtab td:nth-child(n){width:auto;white-space:normal}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;display:grid;grid-template-columns:7em 1fr;text-align:left}.stack td::before{content:attr(data-l);color:var(--dim)}#htab td{grid-template-columns:10em 1fr}}
+@media(max-width:600px){#rtab td:nth-child(n){width:auto;white-space:normal}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;display:grid;grid-template-columns:7em 1fr;text-align:left}.stack td::before{content:attr(data-l);color:var(--dim)}#htab td{grid-template-columns:10em 1fr}.wide td{grid-template-columns:11.5em 1fr}}
 #nav{display:flex;gap:24px;border-bottom:1px solid var(--line)}#nav a{color:var(--dim);text-decoration:none;padding:12px 0;min-height:44px;border-bottom:3px solid transparent;margin-bottom:-1px}#nav a[aria-current]{color:var(--ink);font-weight:600;border-color:var(--ink)}
 #rep{display:grid;grid-template-columns:320px minmax(0,1fr);gap:32px;padding-top:16px}#rlist h2{font-size:15px;font-weight:600;margin:20px 0 4px}#rlist h2:first-child{margin-top:0}
 #rlist a{display:block;color:inherit;text-decoration:none;padding:9px 8px;border-top:1px solid var(--line);font-size:15px;line-height:1.45}#rlist a:hover,#rlist a[aria-current]{background:var(--plane)}#rlist a[aria-current]{font-weight:600}#rlist small{display:block;font-weight:400;font-size:13px;color:var(--dim)}
@@ -100,7 +100,7 @@ footer{background:var(--plane);padding:24px 0 48px;margin-top:32px}footer li{mar
 <section class="w" id="hist" hidden><h2>ประวัติต่อเนื่องของทุกรุ่น</h2><p class="dim" id="hnote"></p>
 <div class="key"><span><i style="background:var(--cust)"></i>ทุจริตที่หลุด</span><span><i style="background:var(--hon)"></i>สุจริตที่ถูกสงสัยผิด</span><span>เส้นตั้งทึบ = เปลี่ยนโลกจำลอง ตัวเลขสองฝั่งเทียบกันตรง ๆ ไม่ได้</span></div>
 <svg id="hs" class="ln" style="height:310px" tabindex="0" role="img" aria-label="กราฟเส้นผลของทุกรุ่นต่อเนื่องกัน ดูค่าในตารางด้านล่าง"></svg>
-<p id="hfair" style="margin:12px 0 4px"></p><table id="htab" class="stack"></table></section>
+<div id="hfair" style="margin:12px 0 4px"></div><table id="htab" class="stack"></table></section>
 <section class="w" id="leak"><div class="lh"><div><h2 id="phead">เส้นทางของเคสทุจริต</h2><p class="dim" id="pnote"></p></div>
 <div class="lh"><label>แสดง<select id="side2"><option value="both">หลุดและถูกหยุด</option><option value="slip">เฉพาะที่หลุด</option><option value="stop">เฉพาะที่ถูกหยุด</option></select></label><label>เรียงตาม<select id="by"><option value="n">จำนวนเคส</option><option value="amt">วงเงิน</option></select></label></div></div>
 <div class="cols"><div class="stage"><svg id="pg" height="560" role="img" aria-label="แผนภาพเส้นทางทุจริตที่หลุดและที่ถูกหยุด รายละเอียดอยู่ในรายการข้างกัน"></svg></div><ol id="plist"></ol></div></section>
@@ -112,6 +112,16 @@ footer{background:var(--plane);padding:24px 0 48px;margin-top:32px}footer li{mar
 <div id="pgtypes"><div class="lh"><div><h3>อัตราหลุดของแต่ละวิธี ช่วงต้นเทียบช่วงท้าย</h3><p class="dim" id="pgnote"></p></div><label>ดูตาม<select id="pby"><option value="types">ทีละวิธี</option><option value="sets">ชุดวิธีที่ใช้ร่วมกัน</option></select></label></div>
 <div class="key"><span><i class="ring"></i>ช่วงต้น</span><span><i class="ring f"></i>ช่วงท้าย</span><span><i style="background:var(--off)"></i>หลุดน้อยลง</span><span><i style="background:var(--cust)"></i>หลุดมากขึ้น</span><span><i style="background:var(--grey)"></i>ยังไม่ต่างชัดเจน</span></div>
 <div id="pgrows"></div><details><summary>ดูเป็นตาราง</summary><div class="scroll"><table id="pgtab"></table></div></details></div></section>
+<section class="w" id="debt" hidden><h2>หนี้เสียและภาวะเศรษฐกิจ</h2>
+<p class="dim">นับทุกใบสมัครของการรันนี้ ไม่ขึ้นกับตัวกรอง ผลการผ่อนเป็นเฉลยของระบบจำลอง เจ้าหน้าที่ไม่เห็นตอนตัดสินใจ</p>
+<div class="scroll"><table id="dsum"></table></div>
+<h3>หนี้เสียในสินเชื่อที่อนุมัติ</h3><div class="key"><span><i style="background:var(--ink)"></i>หนี้เสียทั้งหมด</span><span><i style="background:var(--cust)"></i>ตั้งใจเบี้ยว</span><span><i style="background:var(--hon)"></i>ผ่อนไม่ไหว</span><span>พื้นสีเทา = ช่วงเศรษฐกิจถดถอย</span></div>
+<svg id="dl" class="ln" tabindex="0" role="img" aria-label="กราฟเส้นอัตราหนี้เสียตามเวลา ดูค่าในตาราง"></svg>
+<h3>แรงกดดันทางเศรษฐกิจต่อลูกค้า</h3><p class="dim">0 = ไม่มีแรงกดดัน, 1 = มากที่สุด ขนาดของแรงกดดันเป็นค่าที่สมมติขึ้น</p>
+<svg id="dp" class="ln" tabindex="0" role="img" aria-label="กราฟเส้นแรงกดดันทางเศรษฐกิจตามเวลา ดูค่าในตาราง"></svg>
+<details><summary>ดูเป็นตาราง</summary><div class="scroll"><table id="dtab"></table></div></details>
+<div id="dcmp"><h3>เทียบเจ้าหน้าที่ในเงื่อนไขเดียวกัน</h3><p class="dim" id="dcn"></p><table id="dct" class="stack wide"></table></div>
+<div id="dscn"><h3>เศรษฐกิจต่างกัน ผลต่างกันแค่ไหน</h3><p class="dim" id="dsn"></p><table id="dst" class="stack wide"></table></div></section>
 <section class="net"><div class="w">
 <h2>ปัจจัยที่สัมพันธ์กับการทุจริต</h2>
 <p class="dim" id="netnote"></p>

@@ -1,0 +1,1 @@
+{"state": "finished_case_limit", "pid": 2015, "updated_at": "2026-12-28T20:17:23+0000", "run_id": "duel-v3-seed20261228", "environment": "loansim-v2_1", "recording_to": "knowledge", "cases": 50001, "campaigns_won_by_customer": 4508, "current_attempt": 0, "customer_win_rate": 0.1618, "false_reject_rate": 0.1203, "spent_usd": 0.0, "disk_mb": 108.4, "note": ""}

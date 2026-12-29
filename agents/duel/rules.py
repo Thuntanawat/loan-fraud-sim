@@ -24,6 +24,7 @@ THAI = {
     "value_gap": "ราคาประเมินสูงกว่าการประเมินซ้ำ", "owner_mismatch": "ชื่อเจ้าของไม่ตรง",
     "employer_load": "จำนวนผู้ขอกู้จากนายจ้างเดียวกันช่วงหลัง", "contact_load": "จำนวนผู้ขอกู้ที่ใช้เบอร์หรือที่อยู่เดียวกันช่วงหลัง",
     "appraiser_lean": "ผู้ประเมินรายนี้ให้ราคาสูงกว่าผู้ประเมินอื่น", "person_load": "จำนวนใบสมัครของคนเดียวกันช่วงหลัง",
+    "recent_inquiries": "จำนวนครั้งที่ยื่นกู้ที่อื่นช่วงหลัง", "new_address": "เพิ่งย้ายที่อยู่ (ค่าแปลง)", "cash_surplus": "เงินเหลือต่อรายได้",
     "again": "คนเดิมเคยยื่นแล้ว", "again_not_on_file": "จำนวนใบของคนเดิมที่เพิ่งพบและยังไม่มีในแฟ้ม", "again_many": "จำนวนใบก่อนหน้าของคนเดิม ลบ 1",
     "again_hours": "ระยะห่างจากใบก่อนของคนเดิม (ค่าแปลง)", "again_within_hours": "คนเดิมยื่นซ้ำภายใน 5 ชั่วโมง", "again_refused": "สัดส่วนใบก่อนที่ถูกปฏิเสธ",
     "again_risk": "คะแนนเสี่ยงสูงสุดของใบก่อน", "again_clean": "ใบก่อนของคนเดิมผ่านทั้งหมด", "again_was_fraud": "คนเดิมเคยถูกตรวจพบทุจริต",
@@ -33,7 +34,7 @@ THAI = {
 PREFIX = {"job:": "อาชีพ ", "asset:": "หลักประกัน ", "code:": "พบสัญญาณ ", "pass:": "ผ่านการตรวจ ", "fail:": "ไม่ผ่านการตรวจ ",
           "inconclusive:": "ตรวจแล้วสรุปไม่ได้ ", "income_for_job:": "ระดับรายได้ของอาชีพ "}
 UNSCALE = {"tamper_max": 2, "tamper_mean": 4, "appraisal_over_reference": 4, "doc_income_gap": 3, "debt_share": 3, "ltv": 2, "dsr": 2,
-           "hidden_debt": 8, "employer_load": .2, "contact_load": .5, "person_load": .5, "appraiser_lean": 5, "employer_record": 3, "appraiser_record": 3, "again_risk": 2, "income_gap": 3, "value_gap": 4}
+           "hidden_debt": 8, "employer_load": .2, "contact_load": .5, "person_load": .5, "appraiser_lean": 5, "employer_record": 3, "appraiser_record": 3, "again_risk": 2, "recent_inquiries": .5, "cash_surplus": 3, "income_gap": 3, "value_gap": 4}
 
 
 JOB = {"salaried": "พนักงานเงินเดือน", "government": "ข้าราชการ", "business_owner": "เจ้าของกิจการ", "freelance": "ฟรีแลนซ์",

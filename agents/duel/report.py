@@ -8,10 +8,14 @@ NAMES = {"income_inflation": "แจ้งรายได้เกินจร�
          "double_pledge": "ยื่น 2 สาขาพร้อมกัน", "ownership_fraud": "ไม่ใช่เจ้าของ/ติดภาระ", "identity_misuse": "ใช้ตัวตนผู้อื่น",
          "nominee_borrower": "กู้แทนผู้อื่น", "debt_concealment": "ปิดบังหนี้เดิม",
          "loan_stacking": "กู้ซ้อนหลายสาขา", "appraiser_collusion": "ผู้ประเมินร่วมมือ", "employer_collusion": "นายจ้างร่วมมือ",
-         "staged_income": "สร้างประวัติรายได้"}
+         "staged_income": "สร้างประวัติรายได้", "strategic_default": "จ่ายไม่กี่งวดแล้วทิ้งหนี้"}
 WAYS = {"policy": "เลือกจากที่เรียนรู้", "repeat": "ใช้แผนเดิมที่เคยผ่าน", "mutate": "ดัดแปลงแผนที่เคยผ่าน", "cross": "ผสมสองแผน", "invent": "คิดแผนใหม่"}
-CUST = {"random": "สุ่ม ไม่เรียนรู้", "learning": "รุ่น 1", "inventive": "รุ่น 3 คิดแผนใหม่ มีรางวัล"}
-OFF = {"fixed_rules": "กฎคงที่", "learning": "รุ่น 1 คะแนนเสี่ยง", "rule_maker": "รุ่น 2 สร้างกฎเอง", "rewarded": "รุ่น 3 มีรางวัล", "preventive": "รุ่น 4 ป้องกันเชิงรุก"}
+CUST = {"random": "สุ่ม ไม่เรียนรู้", "learning": "รุ่น 1", "inventive": "รุ่น 3 คิดแผนใหม่ มีรางวัล", "motivated": "รุ่น 5 มีแรงกดดันเศรษฐกิจ"}
+OFF = {"fixed_rules": "กฎคงที่", "learning": "รุ่น 1 คะแนนเสี่ยง", "rule_maker": "รุ่น 2 สร้างกฎเอง", "rewarded": "รุ่น 3 มีรางวัล", "preventive": "รุ่น 4 ป้องกันเชิงรุก", "prudent": "รุ่น 5 กันหนี้เสียด้วย"}
+WHO = {"professional": "มิจฉาชีพ", "in_need": "คนทั่วไปที่เดือดร้อน"}
+PHASES = {"normal": "ปกติ", "current": "ปัจจุบัน (ของแพง)", "recession": "ถดถอย", "recovery": "ฟื้นตัว"}
+SITUATIONS = {"normal": "เศรษฐกิจปกติ", "recession": "เศรษฐกิจถดถอย", "recession_no_motive": "ถดถอย แต่ลูกค้าไม่มีแรงกดดัน",
+              "start_fresh": "เริ่มเรียนรู้ใหม่", "carry_on": "เรียนรู้ต่อจากรุ่น 4"}
 
 PAGE = """<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ผลการแข่งขัน ลูกค้าทุจริตกับเจ้าหน้าที่สินเชื่อ</title><style>
@@ -88,6 +92,69 @@ def exam_chart(lines):
     return "".join(o) + "</svg>"
 
 
+def loans_part(rows, before):
+    """Loans granted in each phase of the economy, and what became of them."""
+    groups = []
+    for r in rows:
+        phase = max(r["phases"], key=r["phases"].get) if r.get("phases") else None
+        if not groups or groups[-1][0] != phase:
+            groups.append((phase, []))
+        groups[-1][1].append(r)
+    s = lambda g, k: sum(r[k] for r in g)
+    share = lambda g, a, c: f"{s(g, a) / max(1, s(g, c)):.1%}"
+    half = rows[len(rows) // 2:]
+    b = [f'<h2>สินเชื่อที่อนุมัติในครึ่งหลังกลายเป็นหนี้เสีย {share(half, "defaults", "loans")}</h2>'
+         '<p class="dim">หนี้เสีย = ค้างครบ 3 งวดภายใน 36 เดือน ผลนี้รู้หลังอนุมัติหลายเดือน เจ้าหน้าที่ไม่เห็นตอนตัดสิน · ตั้งใจเบี้ยว = มีเงินแต่เลิกจ่าย · ผ่อนไม่ไหว = รายได้ไม่พอ</p>'
+         "<div class=wide><table><tr><th>ช่วงเศรษฐกิจ</th><th>ใบสมัครสะสม</th><th>ทุจริตผ่าน</th><th>หนี้เสีย</th><th>ตั้งใจเบี้ยว</th><th>ผ่อนไม่ไหว</th><th>คนสุจริตที่เป็นหนี้เสีย</th><th>เงินที่สูญต่อเงินปล่อยกู้</th><th>กันคนที่จะเป็นหนี้เสีย</th><th>ปฏิเสธคนที่จะจ่ายครบ</th></tr>"]
+    for phase, g in groups:
+        b.append(f'<tr><td>{PHASES.get(phase, phase)}</td><td>{g[-1]["total_cases"]:,}</td><td>{share(g, "fraud_approved", "fraud")}</td><td>{share(g, "defaults", "loans")}</td>'
+                 f'<td>{share(g, "defaults_strategic", "loans")}</td><td>{share(g, "defaults_hardship", "loans")}</td><td>{share(g, "defaults_honest", "loans_honest")}</td>'
+                 f'<td>{share(g, "credit_loss_thb", "lent_thb")}</td><td>{share(g, "bad_payers_refused", "bad_payers")}</td><td>{share(g, "good_payers_refused", "good_payers")}</td></tr>')
+    b.append('</table></div><p class="dim">สองคอลัมน์ขวานับเฉพาะคนที่ผ่านเกณฑ์ปกติและไม่ถูกสงสัยว่าทุจริต</p>')
+    who = {}
+    for r in half:
+        for k, v in r["by_who"].items():
+            n = who.setdefault(k, [0, 0, 0])
+            n[0], n[1], n[2] = n[0] + v["attempts"], n[1] + v["wins"], n[2] + v["illicit_thb"]
+    if who:
+        b.append("<h2>ใครทุจริต</h2><div class=wide><table><tr><th>ลูกค้า</th><th>ครั้งที่ยื่น</th><th>ผ่าน</th><th>เงินที่ได้เกินสิทธิ์ต่อครั้งที่ยื่น (บาท)</th></tr>")
+        b += [f"<tr><td>{WHO[k]}</td><td>{n[0]:,}</td><td>{n[1] / max(1, n[0]):.1%}</td><td>{n[2] / max(1, n[0]):,.0f}</td></tr>" for k, n in sorted(who.items(), reverse=True)]
+        b.append("</table></div>")
+    if before and before["cases"]:
+        b.append(f'<h2>ทำต่อจากการรันก่อน: รวม {before["cases"] + rows[-1]["total_cases"]:,} ใบสมัคร</h2><div class=wide><table><tr><th>การรัน</th><th>ใบสมัคร</th><th>ตัวจำลอง</th></tr>')
+        b += [f'<tr><td>{html.escape(x["run"])}</td><td>{x["cases"]:,}</td><td>{html.escape(x["environment"])}</td></tr>' for x in before["runs"]]
+        b.append(f'<tr><td>การรันนี้</td><td>{rows[-1]["total_cases"]:,}</td><td>โลกที่มีเศรษฐกิจและการผ่อน</td></tr></table></div>'
+                 '<p class="dim">ความรู้ของทั้งสองฝ่ายต่อเนื่องกัน แต่อัตราของการรันที่ใช้ตัวจำลองต่างกันเทียบกันตรง ๆ ไม่ได้</p>')
+    return b
+
+
+def situations_part(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        table = json.load(f)
+    main = [r for r in table if r["scenario"] in ("normal", "recession", "recession_no_motive")]
+    b = []
+    if main:
+        b.append(f'<h2>เศรษฐกิจเปลี่ยนผลอย่างไร</h2><p class="dim">ลูกค้าและเจ้าหน้าที่รุ่น 5 ทั้งคู่ · เฉลี่ย {main[0]["seeds"]} ชุดสุ่ม ชุดละ {main[0]["cases_each"]:,} ใบสมัคร วัดครึ่งหลัง · วงเล็บคือช่วงต่ำสุด–สูงสุด</p>'
+                 "<div class=wide><table><tr><th>สถานการณ์</th><th>ใบสมัครที่ทุจริต</th><th>ทุจริตผ่าน</th><th>หนี้เสีย</th><th>คนสุจริตที่เป็นหนี้เสีย</th><th>เงินที่ได้เกินสิทธิ์ต่อครั้งที่ยื่น (บาท)</th></tr>")
+        for r in main:
+            b.append(f'<tr><td>{SITUATIONS[r["scenario"]]}</td><td>{r["fraud_share"]:.0%}</td>'
+                     + "".join(f'<td>{r[k]:.1%} ({r[k + "_min"]:.1%}–{r[k + "_max"]:.1%})</td>' for k in ("customer_win_rate", "default_rate", "default_rate_honest"))
+                     + f'<td>{r["illicit_thb_per_attempt"]:,.0f}</td></tr>')
+        b.append("</table></div>")
+    pair = [r for r in table if r["scenario"] in ("start_fresh", "carry_on")]
+    if len(pair) == 2:
+        n = pair[0]["cases_each"] // 5
+        b.append(f'<h2>เริ่มใหม่ เทียบกับเรียนรู้ต่อ</h2><p class="dim">ทุจริตที่ผ่าน และในวงเล็บคือคนสุจริตที่ถูกสงสัยผิด แยกตามช่วงละ {n:,} ใบสมัคร</p><div class=wide><table><tr><th></th>'
+                 + "".join(f"<th>ถึงใบที่ {n * (i + 1):,}</th>" for i in range(5)) + "</tr>")
+        for r in pair:
+            avg = lambda i, k: sum(x["fifths"][i][k] for x in r["runs"]) / len(r["runs"])
+            b.append(f'<tr><td>{SITUATIONS[r["scenario"]]}</td>' + "".join(f'<td>{avg(i, "customer_win_rate"):.1%} ({avg(i, "false_alarm_rate"):.1%})</td>' for i in range(5)) + "</tr>")
+        b.append("</table></div>")
+    return b
+
+
 def write_report(state):
     with open(os.path.join(state, "metrics.jsonl"), encoding="utf-8") as f:
         rows = [json.loads(x) for x in f]
@@ -119,11 +186,20 @@ def write_report(state):
         f'<h2>ผลสอบของเจ้าหน้าที่: เริ่มที่ {sat[0]["exam_fraud_blocked_rate"]:.0%} ล่าสุด {sat[-1]["exam_fraud_blocked_rate"]:.0%}</h2>'
         f'<p class="dim">ข้อสอบชุดเดิมทุกครั้ง {sat[0]["exam_fraud"]:,} ใบทุจริตจากลูกค้าที่ฝึกในการรันอื่น และคนสุจริตที่คุณสมบัติครบ {sat[0]["exam_honest_eligible"]:,} คน เจ้าหน้าที่ไม่ได้เรียนจากข้อสอบ ทุกครั้งวัดที่ความเข้มเท่ากัน คือสงสัยคนสุจริตผิด 8%</p>'
         + exam_chart([([(r["total_cases"], r["exam_fraud_blocked_rate"]) for r in sat], 1, "")]) + '<p class="dim">แกนตั้ง: ใบทุจริตที่กันได้ · แกนนอน: จำนวนใบสมัครสะสมในการรัน</p>')
+    if any(r.get("loans") for r in rows):
+        b += loans_part(rows, saved["duel"].get("before"))
+    debt = [r for r in rows if "exam_bad_payers_found_rate" in r]
+    if len(debt) > 1:
+        b.append(f'<h2>ผลสอบเรื่องหนี้เสีย: เริ่มที่ {debt[0]["exam_bad_payers_found_rate"]:.0%} ล่าสุด {debt[-1]["exam_bad_payers_found_rate"]:.0%}</h2>'
+                 f'<p class="dim">ในข้อสอบชุดเดียวกัน มีคนที่ผ่านเกณฑ์ปกติแต่จะเป็นหนี้เสีย {debt[-1]["exam_bad_payers"]:,} คน เส้นนี้คือสัดส่วนที่เจ้าหน้าที่ชี้ตัวได้ เมื่อยอมปฏิเสธคนที่จะจ่ายครบ 10% เท่ากันทุกครั้ง ช่วงแรกยังเป็นศูนย์เพราะต้องรอผลการผ่อน 6 เดือน</p>'
+                 + exam_chart([([(r["total_cases"], r["exam_bad_payers_found_rate"]) for r in debt], 1, "")]) + '<p class="dim">แกนนอน: จำนวนใบสมัครสะสมในการรัน</p>')
+    b += situations_part(os.path.join(state, "economy.json"))
     if "officer_points" in rows[0]:
         t = lambda k: sum(r[k] for r in rows)
         c, o = saved["config"]["customer"], saved["config"]["officer"]
+        more = f' กับอีกสูงสุด +{c["reward_size"]:g} ตามจำนวนเงิน (ส่วนของเงินมีค่ามากขึ้นเมื่อเศรษฐกิจกดดัน)' if c.get("reward_size") else ""
         b.append("<h2>คะแนนรางวัล</h2><div class=wide><table><tr><th>ฝ่าย</th><th>ได้คะแนนเมื่อ</th><th>คะแนนสะสม</th><th>ช่วงล่าสุด 1,000 ใบสมัคร</th></tr>"
-                 f'<tr><td>ลูกค้า</td><td>ทุจริตผ่าน +{c["reward_approved"]:g} และเพิ่มสูงสุด +{c["reward_illicit"]:g} ตามเงินที่ได้เกินสิทธิ์</td><td>{t("customer_points"):,.0f}</td><td>{rows[-1]["customer_points"]:,.0f}</td></tr>'
+                 f'<tr><td>ลูกค้า</td><td>ทุจริตผ่าน +{c["reward_approved"]:g} และเพิ่มสูงสุด +{c["reward_illicit"]:g} ตามสัดส่วนเงินที่ได้เกินสิทธิ์{more}</td><td>{t("customer_points"):,.0f}</td><td>{rows[-1]["customer_points"]:,.0f}</td></tr>'
                  f'<tr><td>เจ้าหน้าที่</td><td>บล็อกทุจริต +{o["reward_blocked"]:g} หัก {o["cost_honest_refused"]:g} เมื่อสงสัยคนสุจริตผิด</td><td>{t("officer_points"):,.0f}</td><td>{rows[-1]["officer_points"]:,.0f}</td></tr></table></div>'
                  '<p class="dim">คะแนนของสองฝ่ายใช้คนละเกณฑ์ จึงเทียบกันตรง ๆ ไม่ได้ ให้ดูแนวโน้มของแต่ละฝ่าย</p>')
     ways = {}
@@ -141,7 +217,8 @@ def write_report(state):
         made = sum(e["event"] == "trial" for e in book["log"])
         b.append(f"<h2>กฎที่เจ้าหน้าที่สร้างเอง: เสนอ {made} ข้อ ใช้อยู่ {len(active)} ข้อ</h2>"
                  '<p class="dim">ทุกข้อผ่านการทดลองกับเคสที่ตัดสินหลังเสนอกฎ ตัวเลขคือเคสที่กฎจับเพิ่มจากคะแนนเสี่ยงในช่วงทดลอง</p>'
-                 "<div class=wide><table><tr><th>กฎ: ปฏิเสธเมื่อ</th><th>จับทุจริต</th><th>โดนคนสุจริต</th></tr>")
+                 + ("<div class=wide><table><tr><th>กฎ: ปฏิเสธเมื่อ</th><th>จับทุจริต</th><th>โดนคนสุจริต</th></tr>" if active else
+                    f'<p>กฎ {sum(r["state"] == "advisory" for r in book["rules"])} ข้อที่เคยใช้โดนคนสุจริตมากไป จึงลดเป็นสัญญาณเสริมในคะแนนเสี่ยง</p><div><table>'))
         for r in active:
             b.append(f'<tr><td>{html.escape(r["text"])}</td><td>{r["trial"]["fraud"]:.0f}</td><td>{r["trial"]["honest"]:.0f}</td></tr>')
         b.append("</table></div>")
@@ -155,6 +232,12 @@ def write_report(state):
             b.append(f'<tr><td>{CUST[r["customer"]]}</td><td>{OFF[r["officer"]]}</td><td>{r["customer_win_rate"]:.1%} ({r["customer_win_rate_min"]:.1%}–{r["customer_win_rate_max"]:.1%})</td>'
                      f'<td>{r["false_alarm_rate"]:.1%}</td><td>{r["illicit_thb_per_attempt"]:,.0f}</td><td>{r["check_cost_thb_per_case"]:,.0f}</td></tr>')
         b.append("</table></div>")
+        if "default_rate" in table[0]:
+            b.append("<div class=wide><table><tr><th>เจ้าหน้าที่</th><th>สินเชื่อที่เป็นหนี้เสีย</th><th>คนสุจริตที่เป็นหนี้เสีย</th><th>เงินที่สูญต่อเงินปล่อยกู้</th><th>กำไรต่อใบสมัคร (บาท)</th><th>กันคนที่จะเป็นหนี้เสีย</th><th>ปฏิเสธคนที่จะจ่ายครบ</th></tr>")
+            for r in table:
+                b.append(f'<tr><td>{OFF[r["officer"]]}</td><td>{r["default_rate"]:.1%} ({r["default_rate_min"]:.1%}–{r["default_rate_max"]:.1%})</td><td>{r["default_rate_honest"]:.1%}</td><td>{r["credit_loss_rate"]:.1%}</td>'
+                         f'<td>{r["profit_thb_per_case"]:,.0f}</td><td>{r["bad_payers_refused_rate"]:.1%}</td><td>{r["good_payers_refused_rate"]:.1%}</td></tr>')
+            b.append("</table></div>")
         lines = []
         for r in table[-2:]:
             exams = [x["exam"] for x in r.get("runs", []) if x["exam"]]

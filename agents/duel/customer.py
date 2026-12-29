@@ -39,11 +39,15 @@ class LearningCustomer:
         self.usual = {t: .35 for t in FRAUD_TYPES}
         self.hurt = {}      # reasons met in the current campaign
         self.frozen = False
-        self.scale = cfg["reward_approved"] + cfg["reward_illicit"]
+        self.scale = cfg["reward_approved"] + cfg["reward_illicit"] + cfg["reward_size"]
         self.points = 0.0   # reward of the last attempt
+        self.fail_cost = cfg["attempt_cost"]
 
     def bind(self, env):
         """Version 1 knows only the original fraud types and no tactics."""
+
+    def catch_up(self, env):
+        self.bind(env)
 
     def _probs(self, t):
         x = list(self.logit[t])
@@ -79,7 +83,7 @@ class LearningCustomer:
             self.hurt = {k: v * .8 for k, v in self.hurt.items() if v > .1}
         if self.frozen:
             return
-        self.points = gain if approved else -self.cfg["attempt_cost"]
+        self.points = gain if approved else -self.fail_cost
         reward = self.points / self.scale
         adv = reward - self.base
         self.base += .01 * adv
@@ -95,6 +99,19 @@ class LearningCustomer:
         h = -sum(q * math.log(q + 1e-12) for q in p)
         for i, q in enumerate(p):
             x[i] += lr * (adv * ((i == chosen) - q) - ent * q * (math.log(q + 1e-12) + h))
+
+    def feel(self, economy):
+        """How much commoner fraud is than in normal times. This customer has no motive but the reward."""
+        return 1.0
+
+    def worth(self, illicit_share, illicit_thb):
+        """Points of an approved fraud: for getting through, for the share that is illicit, and for its size."""
+        c = self.cfg
+        size = min(1.0, math.log1p(illicit_thb / 20000) / math.log1p(c["size_full_thb"] / 20000))
+        return c["reward_approved"] + c["reward_illicit"] * illicit_share + c["reward_size"] * size
+
+    def give_up(self):
+        """The campaign ended without a win."""
 
     def profile(self):
         """Chance that each fraud type is used at all; for charts."""

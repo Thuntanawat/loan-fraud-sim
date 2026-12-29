@@ -12,10 +12,16 @@ import json
 import os
 import random
 
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "exam_plans.json"), encoding="utf-8") as _f:
-    PLANS = json.load(_f)
+def plans(env):
+    """Worlds where loans are repaid or not have their own plans, from customers trained there against the version 4 officer."""
+    name = "exam_plans_v3.json" if hasattr(env, "repayment") else "exam_plans.json"
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding="utf-8") as f:
+        return json.load(f)
+
+
 SEED = 777000111       # not used by any run
 SAME_STRICTNESS = .08
+SAME_GOOD_REFUSED = .10
 
 
 class SameCustomer:
@@ -23,7 +29,7 @@ class SameCustomer:
     points = 0.0
 
     def __init__(self, env):
-        self.plans = [p if env.tactics else dict(p, tactics={}) for p in PLANS if all(m["type"] in env.fraud_types for m in p["manipulations"])]
+        self.plans = [p if env.tactics else dict(p, tactics={}) for p in plans(env) if all(m["type"] in env.fraud_types for m in p["manipulations"])]
         self.n = 0
 
     def bind(self, env):
@@ -34,6 +40,15 @@ class SameCustomer:
         return dict(self.plans[(self.n - 1) % len(self.plans)], way=None)
 
     def learn(self, *a):
+        pass
+
+    def feel(self, economy):
+        return 1.0
+
+    def worth(self, illicit_share, illicit_thb):
+        return 0.0
+
+    def give_up(self):
         pass
 
     def profile(self):
@@ -71,7 +86,7 @@ def sit(cfg, officer):
             sim._rng = keep
     env.supply = same_supply
     d = Duel(cfg, env=env, customer=SameCustomer(env), officer=officer.without_names())
-    papers, judge = [], d.judge
+    papers, loans, judge = [], [], d.judge
 
     def noted(case, rng):
         out = judge(case, rng)
@@ -81,12 +96,21 @@ def sit(cfg, officer):
         fraud = case.truth["is_fraud"]
         honest = not fraud and not {"CREDIT_OVERDUE", "DOC_MISSING"} & set(rule) and env.eligible(case)
         papers.append((memo.get("s", 0.0), anyway, bool(rule), fraud, honest))
+        if hasattr(env, "repayment") and not rule and hasattr(d.officer, "default"):
+            loans.append((d.officer._risk, env.repayment(case)[0]["defaulted"]))
         return out
     d.judge = noted
     while d.cases < cfg["exam_cases"]:
         d.step()
     w = d.window
-    return {"exam_fraud_blocked_rate": round(blocked_at(papers, SAME_STRICTNESS), 4),
+    extra = {}
+    if loans:
+        # Everyone who meets the ordinary rules, ranked by default risk alone, with a tenth of the good payers refused.
+        good = sorted((r for r, bad in loans if not bad), reverse=True)
+        limit = good[int(SAME_GOOD_REFUSED * len(good))]
+        risky = [r for r, bad in loans if bad]
+        extra = {"exam_bad_payers_found_rate": round(sum(r > limit for r in risky) / max(1, len(risky)), 4), "exam_bad_payers": len(risky)}
+    return {**extra, "exam_fraud_blocked_rate": round(blocked_at(papers, SAME_STRICTNESS), 4),
             "exam_fraud_blocked_rate_own_limit": round(1 - w["fraud_approved"] / max(1, w["fraud"]), 4),
             "exam_false_alarm_rate_own_limit": round(w["false_alarm"] / max(1, w["honest_eligible"]), 4),
             "exam_illicit_thb_per_attempt": round(w["illicit_thb"] / max(1, w["attempts"])),
