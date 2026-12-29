@@ -1,0 +1,892 @@
+[
+ {
+  "customer": "inventive",
+  "officer": "rewarded",
+  "environment": "loansim-v2_1",
+  "seeds": 4,
+  "cases_each": 50000,
+  "customer_win_rate": 0.1856513319466851,
+  "customer_win_rate_min": 0.17046504465660609,
+  "customer_win_rate_max": 0.20221696959817426,
+  "fraud_approved_with_gain_rate": 0.0701781341349404,
+  "fraud_approved_with_gain_rate_min": 0.06552202032645518,
+  "fraud_approved_with_gain_rate_max": 0.07846396808245366,
+  "false_reject_rate": 0.11867527845312686,
+  "false_reject_rate_min": 0.11376165179913801,
+  "false_reject_rate_max": 0.12487650661924521,
+  "false_alarm_rate": 0.07881495803293945,
+  "false_alarm_rate_min": 0.07508242050409444,
+  "false_alarm_rate_max": 0.08367911479944674,
+  "customer_points_per_attempt": 0.5694935782928582,
+  "customer_points_per_attempt_min": 0.519076661170814,
+  "customer_points_per_attempt_max": 0.59842820809368,
+  "officer_points_per_100_cases": 37.61146155480629,
+  "officer_points_per_100_cases_min": 36.13401455476029,
+  "officer_points_per_100_cases_max": 40.237669251059025,
+  "illicit_thb_per_attempt": 14981.895141968023,
+  "illicit_thb_per_attempt_min": 11710.8944,
+  "illicit_thb_per_attempt_max": 20874.210567823346,
+  "check_cost_thb_per_case": 730.0442490345628,
+  "check_cost_thb_per_case_min": 704.8405403245144,
+  "check_cost_thb_per_case_max": 748.9765684353632,
+  "runs": [
+   {
+    "seed": 100,
+    "customer_win_rate": 0.18922345483359745,
+    "by_fifth": [
+     0.22363967716740432,
+     0.19396751740139212,
+     0.19691675231243577,
+     0.18293407246089882,
+     0.19801208341453908
+    ],
+    "exam": [
+     {
+      "exam_fraud_blocked_rate": 0.6844,
+      "exam_fraud_blocked_rate_own_limit": 0.6382,
+      "exam_false_alarm_rate_own_limit": 0.0463,
+      "exam_illicit_thb_per_attempt": 27452,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 1000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7744,
+      "exam_fraud_blocked_rate_own_limit": 0.7729,
+      "exam_false_alarm_rate_own_limit": 0.0787,
+      "exam_illicit_thb_per_attempt": 14979,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 5000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7788,
+      "exam_fraud_blocked_rate_own_limit": 0.7823,
+      "exam_false_alarm_rate_own_limit": 0.0844,
+      "exam_illicit_thb_per_attempt": 18453,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 10002
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7858,
+      "exam_fraud_blocked_rate_own_limit": 0.7888,
+      "exam_false_alarm_rate_own_limit": 0.0832,
+      "exam_illicit_thb_per_attempt": 16391,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 15002
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7858,
+      "exam_fraud_blocked_rate_own_limit": 0.751,
+      "exam_false_alarm_rate_own_limit": 0.0571,
+      "exam_illicit_thb_per_attempt": 23763,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 20003
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8002,
+      "exam_fraud_blocked_rate_own_limit": 0.8171,
+      "exam_false_alarm_rate_own_limit": 0.0927,
+      "exam_illicit_thb_per_attempt": 8464,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 25008
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7883,
+      "exam_fraud_blocked_rate_own_limit": 0.8111,
+      "exam_false_alarm_rate_own_limit": 0.0971,
+      "exam_illicit_thb_per_attempt": 10830,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 30014
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8062,
+      "exam_fraud_blocked_rate_own_limit": 0.7913,
+      "exam_false_alarm_rate_own_limit": 0.0667,
+      "exam_illicit_thb_per_attempt": 17117,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 35021
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8161,
+      "exam_fraud_blocked_rate_own_limit": 0.8072,
+      "exam_false_alarm_rate_own_limit": 0.0724,
+      "exam_illicit_thb_per_attempt": 12356,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 40021
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8062,
+      "exam_fraud_blocked_rate_own_limit": 0.7957,
+      "exam_false_alarm_rate_own_limit": 0.0705,
+      "exam_illicit_thb_per_attempt": 13652,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 45025
+     }
+    ]
+   },
+   {
+    "seed": 101,
+    "customer_win_rate": 0.20221696959817426,
+    "by_fifth": [
+     0.253901895206243,
+     0.2102683780630105,
+     0.21753107586798115,
+     0.20383838383838385,
+     0.19876024795040992
+    ],
+    "exam": [
+     {
+      "exam_fraud_blocked_rate": 0.6839,
+      "exam_fraud_blocked_rate_own_limit": 0.6188,
+      "exam_false_alarm_rate_own_limit": 0.0425,
+      "exam_illicit_thb_per_attempt": 30714,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 1000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7823,
+      "exam_fraud_blocked_rate_own_limit": 0.7425,
+      "exam_false_alarm_rate_own_limit": 0.0425,
+      "exam_illicit_thb_per_attempt": 22869,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 5000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7957,
+      "exam_fraud_blocked_rate_own_limit": 0.7793,
+      "exam_false_alarm_rate_own_limit": 0.0698,
+      "exam_illicit_thb_per_attempt": 20655,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 10000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7908,
+      "exam_fraud_blocked_rate_own_limit": 0.7878,
+      "exam_false_alarm_rate_own_limit": 0.0775,
+      "exam_illicit_thb_per_attempt": 16999,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 15005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7972,
+      "exam_fraud_blocked_rate_own_limit": 0.8007,
+      "exam_false_alarm_rate_own_limit": 0.0838,
+      "exam_illicit_thb_per_attempt": 16456,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 20005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8111,
+      "exam_fraud_blocked_rate_own_limit": 0.7644,
+      "exam_false_alarm_rate_own_limit": 0.0495,
+      "exam_illicit_thb_per_attempt": 20407,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 25006
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8072,
+      "exam_fraud_blocked_rate_own_limit": 0.7917,
+      "exam_false_alarm_rate_own_limit": 0.066,
+      "exam_illicit_thb_per_attempt": 19428,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 30008
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8111,
+      "exam_fraud_blocked_rate_own_limit": 0.7922,
+      "exam_false_alarm_rate_own_limit": 0.0616,
+      "exam_illicit_thb_per_attempt": 17475,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 35010
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8047,
+      "exam_fraud_blocked_rate_own_limit": 0.7898,
+      "exam_false_alarm_rate_own_limit": 0.0616,
+      "exam_illicit_thb_per_attempt": 13948,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 40013
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7952,
+      "exam_fraud_blocked_rate_own_limit": 0.7868,
+      "exam_false_alarm_rate_own_limit": 0.0603,
+      "exam_illicit_thb_per_attempt": 14905,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 45013
+     }
+    ]
+   },
+   {
+    "seed": 102,
+    "customer_win_rate": 0.18069985869836255,
+    "by_fifth": [
+     0.22228102672664726,
+     0.21298701298701297,
+     0.20595690747782003,
+     0.1794333683105981,
+     0.17207392197125257
+    ],
+    "exam": [
+     {
+      "exam_fraud_blocked_rate": 0.7256,
+      "exam_fraud_blocked_rate_own_limit": 0.6451,
+      "exam_false_alarm_rate_own_limit": 0.0406,
+      "exam_illicit_thb_per_attempt": 27765,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 1000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7843,
+      "exam_fraud_blocked_rate_own_limit": 0.7505,
+      "exam_false_alarm_rate_own_limit": 0.0483,
+      "exam_illicit_thb_per_attempt": 24814,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 5000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7913,
+      "exam_fraud_blocked_rate_own_limit": 0.7893,
+      "exam_false_alarm_rate_own_limit": 0.0768,
+      "exam_illicit_thb_per_attempt": 18594,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 10000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8072,
+      "exam_fraud_blocked_rate_own_limit": 0.8042,
+      "exam_false_alarm_rate_own_limit": 0.0762,
+      "exam_illicit_thb_per_attempt": 13830,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 15005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8012,
+      "exam_fraud_blocked_rate_own_limit": 0.7813,
+      "exam_false_alarm_rate_own_limit": 0.061,
+      "exam_illicit_thb_per_attempt": 14953,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 20007
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8027,
+      "exam_fraud_blocked_rate_own_limit": 0.7649,
+      "exam_false_alarm_rate_own_limit": 0.047,
+      "exam_illicit_thb_per_attempt": 16717,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 25010
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8032,
+      "exam_fraud_blocked_rate_own_limit": 0.7937,
+      "exam_false_alarm_rate_own_limit": 0.0673,
+      "exam_illicit_thb_per_attempt": 13062,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 30011
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8126,
+      "exam_fraud_blocked_rate_own_limit": 0.8166,
+      "exam_false_alarm_rate_own_limit": 0.0832,
+      "exam_illicit_thb_per_attempt": 12793,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 35012
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8141,
+      "exam_fraud_blocked_rate_own_limit": 0.8126,
+      "exam_false_alarm_rate_own_limit": 0.0775,
+      "exam_illicit_thb_per_attempt": 14066,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 40014
+     },
+     {
+      "exam_fraud_blocked_rate": 0.829,
+      "exam_fraud_blocked_rate_own_limit": 0.8206,
+      "exam_false_alarm_rate_own_limit": 0.0775,
+      "exam_illicit_thb_per_attempt": 12409,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 45017
+     }
+    ]
+   },
+   {
+    "seed": 103,
+    "customer_win_rate": 0.17046504465660609,
+    "by_fifth": [
+     0.2186842105263158,
+     0.22219558964525407,
+     0.18884306490123726,
+     0.17003891050583658,
+     0.16636130450714548
+    ],
+    "exam": [
+     {
+      "exam_fraud_blocked_rate": 0.6511,
+      "exam_fraud_blocked_rate_own_limit": 0.58,
+      "exam_false_alarm_rate_own_limit": 0.0362,
+      "exam_illicit_thb_per_attempt": 36015,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 1000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.753,
+      "exam_fraud_blocked_rate_own_limit": 0.7043,
+      "exam_false_alarm_rate_own_limit": 0.0495,
+      "exam_illicit_thb_per_attempt": 34399,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 5001
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7893,
+      "exam_fraud_blocked_rate_own_limit": 0.7575,
+      "exam_false_alarm_rate_own_limit": 0.0546,
+      "exam_illicit_thb_per_attempt": 22187,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 10005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.7962,
+      "exam_fraud_blocked_rate_own_limit": 0.7629,
+      "exam_false_alarm_rate_own_limit": 0.0521,
+      "exam_illicit_thb_per_attempt": 21734,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 15007
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8062,
+      "exam_fraud_blocked_rate_own_limit": 0.7987,
+      "exam_false_alarm_rate_own_limit": 0.073,
+      "exam_illicit_thb_per_attempt": 13896,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 20007
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8091,
+      "exam_fraud_blocked_rate_own_limit": 0.7629,
+      "exam_false_alarm_rate_own_limit": 0.047,
+      "exam_illicit_thb_per_attempt": 18413,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 25008
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8181,
+      "exam_fraud_blocked_rate_own_limit": 0.7773,
+      "exam_false_alarm_rate_own_limit": 0.0527,
+      "exam_illicit_thb_per_attempt": 17505,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 30011
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8131,
+      "exam_fraud_blocked_rate_own_limit": 0.7495,
+      "exam_false_alarm_rate_own_limit": 0.0444,
+      "exam_illicit_thb_per_attempt": 25328,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 35011
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8146,
+      "exam_fraud_blocked_rate_own_limit": 0.7729,
+      "exam_false_alarm_rate_own_limit": 0.0521,
+      "exam_illicit_thb_per_attempt": 17908,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 40012
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8072,
+      "exam_fraud_blocked_rate_own_limit": 0.7525,
+      "exam_false_alarm_rate_own_limit": 0.04,
+      "exam_illicit_thb_per_attempt": 22560,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 45022
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "customer": "inventive",
+  "officer": "preventive",
+  "environment": "loansim-v2_1",
+  "seeds": 4,
+  "cases_each": 50000,
+  "customer_win_rate": 0.14915989499622412,
+  "customer_win_rate_min": 0.13845943357504448,
+  "customer_win_rate_max": 0.15755375195785276,
+  "fraud_approved_with_gain_rate": 0.030318028092729172,
+  "fraud_approved_with_gain_rate_min": 0.027268148787682567,
+  "fraud_approved_with_gain_rate_max": 0.03481209772302581,
+  "false_reject_rate": 0.12232158292261731,
+  "false_reject_rate_min": 0.11640696608615948,
+  "false_reject_rate_max": 0.13315449335446897,
+  "false_alarm_rate": 0.07752009354862457,
+  "false_alarm_rate_min": 0.07087066390994716,
+  "false_alarm_rate_max": 0.08950128033166686,
+  "customer_points_per_attempt": 0.5498321136404107,
+  "customer_points_per_attempt_min": 0.5420762162327176,
+  "customer_points_per_attempt_max": 0.5593001340590338,
+  "officer_points_per_100_cases": 45.40361843541568,
+  "officer_points_per_100_cases_min": 43.81949244664645,
+  "officer_points_per_100_cases_max": 47.26247842761207,
+  "illicit_thb_per_attempt": 6144.708891619693,
+  "illicit_thb_per_attempt_min": 5537.290071518721,
+  "illicit_thb_per_attempt_max": 7577.940715883669,
+  "check_cost_thb_per_case": 880.6090412484161,
+  "check_cost_thb_per_case_min": 786.984015984016,
+  "check_cost_thb_per_case_max": 940.9062924762134,
+  "runs": [
+   {
+    "seed": 100,
+    "customer_win_rate": 0.15755375195785276,
+    "by_fifth": [
+     0.1884765625,
+     0.14999028560326405,
+     0.16478847219656384,
+     0.15760186681026744,
+     0.15146209070215375
+    ],
+    "exam": [
+     {
+      "exam_fraud_blocked_rate": 0.7684,
+      "exam_fraud_blocked_rate_own_limit": 0.7053,
+      "exam_false_alarm_rate_own_limit": 0.0406,
+      "exam_illicit_thb_per_attempt": 18703,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 1000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8077,
+      "exam_fraud_blocked_rate_own_limit": 0.7893,
+      "exam_false_alarm_rate_own_limit": 0.054,
+      "exam_illicit_thb_per_attempt": 10568,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 5002
+     },
+     {
+      "exam_fraud_blocked_rate": 0.838,
+      "exam_fraud_blocked_rate_own_limit": 0.825,
+      "exam_false_alarm_rate_own_limit": 0.0686,
+      "exam_illicit_thb_per_attempt": 8737,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 10003
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8429,
+      "exam_fraud_blocked_rate_own_limit": 0.841,
+      "exam_false_alarm_rate_own_limit": 0.0768,
+      "exam_illicit_thb_per_attempt": 7355,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 15012
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8385,
+      "exam_fraud_blocked_rate_own_limit": 0.8459,
+      "exam_false_alarm_rate_own_limit": 0.0921,
+      "exam_illicit_thb_per_attempt": 6704,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 20021
+     },
+     {
+      "exam_fraud_blocked_rate": 0.837,
+      "exam_fraud_blocked_rate_own_limit": 0.837,
+      "exam_false_alarm_rate_own_limit": 0.08,
+      "exam_illicit_thb_per_attempt": 7225,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 25022
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8484,
+      "exam_fraud_blocked_rate_own_limit": 0.8544,
+      "exam_false_alarm_rate_own_limit": 0.0883,
+      "exam_illicit_thb_per_attempt": 6661,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 30025
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8419,
+      "exam_fraud_blocked_rate_own_limit": 0.8171,
+      "exam_false_alarm_rate_own_limit": 0.0483,
+      "exam_illicit_thb_per_attempt": 10361,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 35031
+     },
+     {
+      "exam_fraud_blocked_rate": 0.841,
+      "exam_fraud_blocked_rate_own_limit": 0.84,
+      "exam_false_alarm_rate_own_limit": 0.0768,
+      "exam_illicit_thb_per_attempt": 9150,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 40034
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8499,
+      "exam_fraud_blocked_rate_own_limit": 0.8265,
+      "exam_false_alarm_rate_own_limit": 0.054,
+      "exam_illicit_thb_per_attempt": 9877,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 45034
+     }
+    ]
+   },
+   {
+    "seed": 101,
+    "customer_win_rate": 0.14471589729393036,
+    "by_fifth": [
+     0.1807058823529412,
+     0.15539407490218,
+     0.15125173852573018,
+     0.14823084850566814,
+     0.14370837714686296
+    ],
+    "exam": [
+     {
+      "exam_fraud_blocked_rate": 0.7649,
+      "exam_fraud_blocked_rate_own_limit": 0.7967,
+      "exam_false_alarm_rate_own_limit": 0.1371,
+      "exam_illicit_thb_per_attempt": 7029,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 1003
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8111,
+      "exam_fraud_blocked_rate_own_limit": 0.8086,
+      "exam_false_alarm_rate_own_limit": 0.0781,
+      "exam_illicit_thb_per_attempt": 8507,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 5003
+     },
+     {
+      "exam_fraud_blocked_rate": 0.834,
+      "exam_fraud_blocked_rate_own_limit": 0.7967,
+      "exam_false_alarm_rate_own_limit": 0.0432,
+      "exam_illicit_thb_per_attempt": 9908,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 10005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.839,
+      "exam_fraud_blocked_rate_own_limit": 0.8211,
+      "exam_false_alarm_rate_own_limit": 0.0603,
+      "exam_illicit_thb_per_attempt": 8184,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 15005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8265,
+      "exam_fraud_blocked_rate_own_limit": 0.8211,
+      "exam_false_alarm_rate_own_limit": 0.0692,
+      "exam_illicit_thb_per_attempt": 9915,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 20005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8335,
+      "exam_fraud_blocked_rate_own_limit": 0.8022,
+      "exam_false_alarm_rate_own_limit": 0.0495,
+      "exam_illicit_thb_per_attempt": 11704,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 25011
+     },
+     {
+      "exam_fraud_blocked_rate": 0.834,
+      "exam_fraud_blocked_rate_own_limit": 0.8255,
+      "exam_false_alarm_rate_own_limit": 0.0692,
+      "exam_illicit_thb_per_attempt": 9467,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 30017
+     },
+     {
+      "exam_fraud_blocked_rate": 0.834,
+      "exam_fraud_blocked_rate_own_limit": 0.839,
+      "exam_false_alarm_rate_own_limit": 0.0895,
+      "exam_illicit_thb_per_attempt": 7606,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 35021
+     },
+     {
+      "exam_fraud_blocked_rate": 0.829,
+      "exam_fraud_blocked_rate_own_limit": 0.8345,
+      "exam_false_alarm_rate_own_limit": 0.0889,
+      "exam_illicit_thb_per_attempt": 7563,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 40031
+     },
+     {
+      "exam_fraud_blocked_rate": 0.828,
+      "exam_fraud_blocked_rate_own_limit": 0.8658,
+      "exam_false_alarm_rate_own_limit": 0.1308,
+      "exam_illicit_thb_per_attempt": 8413,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 45036
+     }
+    ]
+   },
+   {
+    "seed": 102,
+    "customer_win_rate": 0.13845943357504448,
+    "by_fifth": [
+     0.17904630903255386,
+     0.1587748966553927,
+     0.15507736083940957,
+     0.13103681188787572,
+     0.1409556313993174
+    ],
+    "exam": [
+     {
+      "exam_fraud_blocked_rate": 0.7202,
+      "exam_fraud_blocked_rate_own_limit": 0.6576,
+      "exam_false_alarm_rate_own_limit": 0.0495,
+      "exam_illicit_thb_per_attempt": 21533,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 1000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8082,
+      "exam_fraud_blocked_rate_own_limit": 0.7952,
+      "exam_false_alarm_rate_own_limit": 0.0705,
+      "exam_illicit_thb_per_attempt": 11406,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 5004
+     },
+     {
+      "exam_fraud_blocked_rate": 0.825,
+      "exam_fraud_blocked_rate_own_limit": 0.83,
+      "exam_false_alarm_rate_own_limit": 0.0844,
+      "exam_illicit_thb_per_attempt": 6922,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 10008
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8285,
+      "exam_fraud_blocked_rate_own_limit": 0.831,
+      "exam_false_alarm_rate_own_limit": 0.0825,
+      "exam_illicit_thb_per_attempt": 8443,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 15008
+     },
+     {
+      "exam_fraud_blocked_rate": 0.831,
+      "exam_fraud_blocked_rate_own_limit": 0.8121,
+      "exam_false_alarm_rate_own_limit": 0.0616,
+      "exam_illicit_thb_per_attempt": 8476,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 20013
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8469,
+      "exam_fraud_blocked_rate_own_limit": 0.829,
+      "exam_false_alarm_rate_own_limit": 0.054,
+      "exam_illicit_thb_per_attempt": 6674,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 25018
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8415,
+      "exam_fraud_blocked_rate_own_limit": 0.8285,
+      "exam_false_alarm_rate_own_limit": 0.0667,
+      "exam_illicit_thb_per_attempt": 5905,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 30024
+     },
+     {
+      "exam_fraud_blocked_rate": 0.833,
+      "exam_fraud_blocked_rate_own_limit": 0.8067,
+      "exam_false_alarm_rate_own_limit": 0.0597,
+      "exam_illicit_thb_per_attempt": 10218,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 35036
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8305,
+      "exam_fraud_blocked_rate_own_limit": 0.8166,
+      "exam_false_alarm_rate_own_limit": 0.0686,
+      "exam_illicit_thb_per_attempt": 9022,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 40036
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8385,
+      "exam_fraud_blocked_rate_own_limit": 0.8295,
+      "exam_false_alarm_rate_own_limit": 0.0667,
+      "exam_illicit_thb_per_attempt": 9158,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 45041
+     }
+    ]
+   },
+   {
+    "seed": 103,
+    "customer_win_rate": 0.15591049715806893,
+    "by_fifth": [
+     0.21226874391431352,
+     0.17865384615384616,
+     0.16944190301921316,
+     0.16473149492017417,
+     0.14508968211685314
+    ],
+    "exam": [
+     {
+      "exam_fraud_blocked_rate": 0.751,
+      "exam_fraud_blocked_rate_own_limit": 0.6705,
+      "exam_false_alarm_rate_own_limit": 0.0298,
+      "exam_illicit_thb_per_attempt": 22123,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 1000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8116,
+      "exam_fraud_blocked_rate_own_limit": 0.7863,
+      "exam_false_alarm_rate_own_limit": 0.059,
+      "exam_illicit_thb_per_attempt": 9583,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 5000
+     },
+     {
+      "exam_fraud_blocked_rate": 0.839,
+      "exam_fraud_blocked_rate_own_limit": 0.8007,
+      "exam_false_alarm_rate_own_limit": 0.0483,
+      "exam_illicit_thb_per_attempt": 9186,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 10005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8365,
+      "exam_fraud_blocked_rate_own_limit": 0.8196,
+      "exam_false_alarm_rate_own_limit": 0.0654,
+      "exam_illicit_thb_per_attempt": 7454,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 15005
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8459,
+      "exam_fraud_blocked_rate_own_limit": 0.8166,
+      "exam_false_alarm_rate_own_limit": 0.0603,
+      "exam_illicit_thb_per_attempt": 7383,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 20008
+     },
+     {
+      "exam_fraud_blocked_rate": 0.829,
+      "exam_fraud_blocked_rate_own_limit": 0.825,
+      "exam_false_alarm_rate_own_limit": 0.0768,
+      "exam_illicit_thb_per_attempt": 7462,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 25010
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8509,
+      "exam_fraud_blocked_rate_own_limit": 0.8439,
+      "exam_false_alarm_rate_own_limit": 0.0743,
+      "exam_illicit_thb_per_attempt": 6508,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 30015
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8673,
+      "exam_fraud_blocked_rate_own_limit": 0.8449,
+      "exam_false_alarm_rate_own_limit": 0.0559,
+      "exam_illicit_thb_per_attempt": 7674,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 35025
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8569,
+      "exam_fraud_blocked_rate_own_limit": 0.8593,
+      "exam_false_alarm_rate_own_limit": 0.0844,
+      "exam_illicit_thb_per_attempt": 6511,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 40028
+     },
+     {
+      "exam_fraud_blocked_rate": 0.8439,
+      "exam_fraud_blocked_rate_own_limit": 0.8027,
+      "exam_false_alarm_rate_own_limit": 0.0457,
+      "exam_illicit_thb_per_attempt": 11400,
+      "exam_fraud": 2012,
+      "exam_honest_eligible": 1575,
+      "cases": 45031
+     }
+    ]
+   }
+  ]
+ }
+]

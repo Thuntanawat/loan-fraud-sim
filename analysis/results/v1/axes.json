@@ -1,0 +1,40 @@
+{
+ "runs": 3,
+ "cases": 150000,
+ "fraud_approved": {
+  "n": 47988,
+  "rate": 0.2687130115862299,
+  "low": 0.2553151458137347,
+  "high": 0.2838015391353313
+ },
+ "false_alarm": {
+  "n": 80882,
+  "rate": 0.008852402265028066,
+  "low": 0.007607651968387621,
+  "high": 0.010842120897074113
+ },
+ "noise_reject": {
+  "n": 80882,
+  "rate": 0.031020498998541084,
+  "low": 0.029407396405762662,
+  "high": 0.03230128014289967
+ },
+ "fraud_cases": 47988,
+ "eligible_honest": 80882,
+ "n_approved_fraud": 12895,
+ "n_blocked_fraud": 35093,
+ "n_false_alarm": 716,
+ "harmless_share_of_approved": 0.01651803024428073,
+ "loss_thb": 1583465000.0,
+ "loss_thb_not_harmless": 1557931000.0,
+ "blocked_by_suspicion": 0.7709229760920981,
+ "blocked_by_credit_rules_only": 0.22608497421138118,
+ "false_alarm_with_failed_check": 1.0,
+ "fraud_share_of_cases": 0.31992,
+ "repeat_at_same_branch": {
+  "honest": 161,
+  "honest_total": 1097,
+  "fraud": 0,
+  "fraud_total": 4186
+ }
+}

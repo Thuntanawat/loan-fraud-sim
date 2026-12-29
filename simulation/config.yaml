@@ -1,0 +1,256 @@
+# ค่าทั้งหมดของระบบจำลองอยู่ในไฟล์นี้ไฟล์เดียว แก้ได้โดยไม่ต้องแตะโค้ด
+# basis: law     = มาจากกฎหมาย/ประกาศ มี source ให้ตรวจ
+#        assumed = ค่าเดา (GUESS) ยังไม่มีหลักฐาน ต้องให้ผู้รู้ธุรกิจยืนยัน
+# ตรวจแหล่งอ้างอิงเมื่อ 2026-12-28 รายละเอียดใน RULES_TH.md
+schema_version: "0.1"
+
+policy:
+  rate_cap:        # เพดานดอกเบี้ย+ค่าธรรมเนียมรวม ต่อปี แบบลดต้นลดดอก เทียบกับ IRR
+    motorcycle:   {value: 0.24, basis: law, source: "BOT สนส. 12/2563 (สินเชื่อที่มีทะเบียนรถเป็นประกัน)"}
+    car:          {value: 0.24, basis: law, source: "BOT สนส. 12/2563"}
+    pickup:       {value: 0.24, basis: law, source: "BOT สนส. 12/2563"}
+    truck_10w:    {value: 0.24, basis: law, source: "BOT สนส. 12/2563"}
+    farm_vehicle: {value: 0.24, basis: law, source: "BOT สนส. 12/2563; ศักดิ์สยามฯ จัดรถเกษตรอยู่ในสินเชื่อทะเบียนรถ 24%"}
+    land:         {value: 0.15, basis: law, source: "ป.พ.พ. มาตรา 654"}
+    housing:      {value: 0.15, basis: law, source: "ป.พ.พ. มาตรา 654"}
+  ltv_max:         # วงเงิน / มูลค่าหลักประกันที่ใช้
+    motorcycle:   {value: 0.60, basis: assumed}
+    car:          {value: 0.70, basis: assumed}
+    pickup:       {value: 0.70, basis: assumed}
+    truck_10w:    {value: 0.60, basis: assumed}
+    farm_vehicle: {value: 0.60, basis: assumed}
+    land:         {value: 0.50, basis: assumed}
+    housing:      {value: 0.70, basis: assumed, note: "เพดาน 100% ของ ธปท. ใช้กับสินเชื่อเพื่อที่อยู่อาศัยของสถาบันการเงิน ไม่ใช่บ้านแลกเงินของบริษัทนี้"}
+  dsr_max:
+    income_split: {value: 30000, basis: assumed, note: "เลขเดียวกับแนวที่ ธปท. เคยเสนอปี 2566"}
+    below_split:  {value: 0.60, basis: assumed, note: "ธปท. เคยเสนอ 60% แต่ประกาศ 3/2568 ไม่กำหนดเพดานตัวเลข"}
+    above_split:  {value: 0.70, basis: assumed, note: "ธปท. เคยเสนอ 70% แต่ประกาศ 3/2568 ไม่กำหนดเพดานตัวเลข"}
+  residual_income_min: {value: 6000, basis: assumed, note: "ประกาศ 3/2568 ให้ดูเงินเหลือพอดำรงชีพ แต่ไม่ให้ตัวเลข"}
+  income_min:          {value: 8000, basis: assumed}
+  age_min:             {value: 20, basis: assumed, note: "ตรงกับผู้ให้กู้จริงรายหนึ่ง (เมืองไทย แคปปิตอล 20-70 ปี)"}
+  age_max_at_maturity: {value: 70, basis: assumed}
+  job_months_min:      {value: 6, basis: assumed}
+  overdue_days_max:    {value: 90, basis: assumed}
+  term_max:
+    motorcycle:   {value: 36, basis: assumed}
+    car:          {value: 60, basis: assumed}
+    pickup:       {value: 60, basis: assumed}
+    truck_10w:    {value: 60, basis: assumed}
+    farm_vehicle: {value: 60, basis: assumed}
+    land:         {value: 80, basis: assumed, note: "เมืองไทย แคปปิตอล ประกาศสูงสุด 80 เดือนสำหรับโฉนด"}
+    housing:      {value: 120, basis: assumed}
+  amount_max:
+    motorcycle:   {value: 50000, basis: assumed}
+    car:          {value: 700000, basis: assumed}
+    pickup:       {value: 700000, basis: assumed}
+    truck_10w:    {value: 2000000, basis: assumed}
+    farm_vehicle: {value: 400000, basis: assumed}
+    land:         {value: 1500000, basis: assumed}
+    housing:      {value: 3000000, basis: assumed}
+  vehicle_age_max:
+    motorcycle:   {value: 12, basis: assumed}
+    car:          {value: 20, basis: assumed}
+    pickup:       {value: 20, basis: assumed}
+    truck_10w:    {value: 25, basis: assumed}
+    farm_vehicle: {value: 15, basis: assumed}
+
+signals:           # สัญญาณผิดปกติที่ทำให้ขอข้อมูลเพิ่ม
+  tamper_request_info:     {value: 0.45, basis: assumed}
+  appraisal_gap_max:       {value: 0.25, basis: assumed, note: "ราคาประเมินสูงกว่าราคากลาง"}
+  value_over_reference_max: {value: 0.15, basis: assumed, note: "มูลค่าที่ใช้คิด LTV สูงกว่าราคากลางได้ไม่เกินนี้"}
+  income_mismatch_max:     {value: 0.20, basis: assumed}
+  debt_undisclosed_ratio:  {value: 0.10, basis: assumed, note: "หนี้ที่ไม่ได้แจ้ง / รายได้"}
+  second_appraisal_gap_max: {value: 0.15, basis: assumed}
+
+process:           # ค่าเดาทั้งหมด (assumed)
+  mandatory_checks: [credit_bureau, internal_duplicate_search, registry_lookup]
+  max_rounds: 3
+  round_interval_hours: 24
+  branch_sync_lag_hours: 24      # สาขาอื่นเห็นใบสมัครช้ากี่ชั่วโมง
+  random_field_visit_rate: 0.05
+  duplicate_match_limit: 20      # ผลค้นใบซ้ำแสดงไม่เกินกี่ใบต่อชนิด
+
+# ---------------------------------------------------------------------
+# ต่อจากนี้เป็นค่าเดาทั้งหมด (assumed) สำหรับสร้างโลกจำลอง ไม่ใช่สถิติจริง
+# ---------------------------------------------------------------------
+world:
+  start: "2027-01-04T08:30:00+07:00"
+  mean_minutes_between_applications: 6
+  retention: 5000                # จำใบสมัครล่าสุดกี่ใบไว้ในหน่วยความจำ
+  returning_customer_rate: 0.02
+  honest_missing_doc_rate: 0.05
+  honest_supply_doc_rate: 0.92
+  fraud_supply_doc_rate: 0.60
+  branches:                      # price = ตัวคูณราคาที่ดิน/บ้าน
+    BKK01: {name: "กรุงเทพ 1", province: "กรุงเทพมหานคร", price: 5.0, rural: 0.1}
+    BKK02: {name: "กรุงเทพ 2", province: "กรุงเทพมหานคร", price: 4.0, rural: 0.1}
+    CNX01: {name: "เชียงใหม่", province: "เชียงใหม่", price: 1.6, rural: 0.8}
+    NMA01: {name: "นครราชสีมา", province: "นครราชสีมา", price: 1.0, rural: 1.2}
+    UBN01: {name: "อุบลราชธานี", province: "อุบลราชธานี", price: 0.7, rural: 1.5}
+    SKA01: {name: "สงขลา", province: "สงขลา", price: 1.2, rural: 0.8}
+  occupations:                   # weight, รายได้มัธยฐาน, ความกระจาย (log sigma)
+    salaried:       {weight: 28, income: 22000, sigma: 0.40}
+    government:     {weight: 9,  income: 28000, sigma: 0.35}
+    business_owner: {weight: 17, income: 38000, sigma: 0.55}
+    freelance:      {weight: 11, income: 20000, sigma: 0.45}
+    farmer:         {weight: 15, income: 15000, sigma: 0.45}
+    driver:         {weight: 9,  income: 19000, sigma: 0.35}
+    daily_wage:     {weight: 11, income: 12500, sigma: 0.25}
+  collateral:                    # new_price = ช่วงราคาใหม่, dep = ค่าเสื่อมต่อปี
+    motorcycle:   {weight: 25, new_price: [45000, 95000],     dep: 0.13, max_age: 11, use_per_year: 9000}
+    car:          {weight: 15, new_price: [500000, 1200000],  dep: 0.11, max_age: 16, use_per_year: 16000}
+    pickup:       {weight: 24, new_price: [550000, 1100000],  dep: 0.10, max_age: 16, use_per_year: 21000}
+    truck_10w:    {weight: 5,  new_price: [2200000, 3600000], dep: 0.09, max_age: 18, use_per_year: 60000}
+    farm_vehicle: {weight: 12, new_price: [350000, 900000],   dep: 0.10, max_age: 12, use_per_year: 500}
+    land:         {weight: 11, price_per_sqwah: [600, 6000],  area: [50, 1600]}
+    housing:      {weight: 8,  price_per_sqwah: [4000, 15000], area: [18, 100], build_per_sqm: [9000, 16000]}
+  rate_offered:                  # ช่วงดอกเบี้ยที่บริษัทเสนอ
+    vehicle: [0.17, 0.232]
+    property: [0.10, 0.147]
+  upfront_fee_rate: [0.0, 0.012]
+
+checks:                          # sens = โอกาสจับปัญหาจริง, false_fail = แจ้งผิดทั้งที่ปกติ
+  credit_bureau:             {cost: 15,   hours: 0.2, inconclusive: 0.00, coverage: 0.90}
+  internal_duplicate_search: {cost: 0,    hours: 0.2, inconclusive: 0.00}
+  registry_lookup:           {cost: 50,   hours: 1,   inconclusive: 0.02, sens: 0.90, false_fail: 0.004}
+  identity_check:            {cost: 20,   hours: 0.2, inconclusive: 0.02, sens: 0.92, false_fail: 0.005}
+  employer_callback:         {cost: 30,   hours: 3,   inconclusive: 0.12, sens: 0.80, false_fail: 0.03}
+  income_crosscheck:         {cost: 60,   hours: 4,   inconclusive: 0.05, sens: 0.88, false_fail: 0.02}
+  second_appraisal:          {cost: 500,  hours: 6,   inconclusive: 0.02, sens: 0.92, false_fail: 0.02}
+  field_visit:               {cost: 700,  hours: 8,   inconclusive: 0.06, sens: 0.80, false_fail: 0.02}
+
+fraud:                           # ผลของ intensity และสัดส่วนแผนในชุดสุ่ม
+  income_inflation_max: 1.5      # intensity 1 = แจ้งเกินจริง +150%
+  overvaluation_max: 0.8
+  hidden_damage_max: 0.45
+  concealed_debt_income_ratio: 0.6
+  ring_contacts: 12              # เบอร์/ที่อยู่ที่กลุ่มนอมินีใช้ร่วมกัน
+  generator_plans:               # ใช้เฉพาะชุดสุ่ม ส่วน agent เลือกแผนเอง
+    - {weight: 20, types: [income_inflation, document_forgery]}
+    - {weight: 10, types: [occupation_fabrication, income_inflation, document_forgery]}
+    - {weight: 14, types: [collateral_overvaluation]}
+    - {weight: 8,  types: [condition_misrepresentation]}
+    - {weight: 14, types: [double_pledge]}
+    - {weight: 9,  types: [ownership_fraud, document_forgery]}
+    - {weight: 8,  types: [identity_misuse, document_forgery]}
+    - {weight: 8,  types: [nominee_borrower]}
+    - {weight: 9,  types: [debt_concealment]}
+
+# ---------------------------------------------------------------------
+# profile คือชุดค่าที่ทับค่าข้างบน ถ้าไม่เลือก profile จะได้โลกเดิม (v1) ทุกประการ
+# v2 = กลโกงที่ร่องรอยกระจายข้ามใบสมัคร และคนสุจริตมีลักษณะซ้อนทับมากขึ้น (assumed ทั้งหมด)
+# ---------------------------------------------------------------------
+profiles:
+  v2:
+    world:
+      version: 2
+      returning_customer_rate: 0.06
+      resubmit_share: 0.30         # ในลูกค้าเก่า กี่ส่วนที่ยื่นหลักประกันชิ้นเดิมอีกครั้งโดยสุจริต
+      returning_lookback: 300      # ลูกค้าเก่ามาจากใบล่าสุดกี่ใบ
+      employers: 500
+      employer_size_skew: 0.7      # มาก = พนักงานกระจุกในนายจ้างรายใหญ่
+      appraisers_per_branch: 4
+      appraiser_bias_sd: 0.06      # ผู้ประเมินสุจริตก็เข้มหรือหละหลวมต่างกัน
+    fraud:
+      employer_collusion_max: 1.2  # intensity 1 = รายได้ +120%
+      staged_income_max: 0.9
+      appraiser_collusion_max: 0.6 # intensity 1 = ราคาประเมินและราคากลาง +60%
+      crosscheck_sens: {employer_collusion: 0.45, staged_income: 0.30}
+      avoid_ring_visit_sens: 0.95  # นอมินีหน้าใหม่ซ้อมมาน้อยกว่า ลงพื้นที่แล้วจับได้ง่ายขึ้น
+      colluding_employers: 6
+      colluding_employer_uses: 40  # ใช้ครบกี่ครั้งแล้วเปลี่ยนรายใหม่
+      colluding_appraiser_uses: 60
+      generator_plans:
+        - {weight: 12, types: [income_inflation, document_forgery]}
+        - {weight: 6,  types: [occupation_fabrication, income_inflation, document_forgery]}
+        - {weight: 8,  types: [collateral_overvaluation]}
+        - {weight: 6,  types: [condition_misrepresentation]}
+        - {weight: 8,  types: [double_pledge]}
+        - {weight: 6,  types: [ownership_fraud, document_forgery]}
+        - {weight: 6,  types: [identity_misuse, document_forgery]}
+        - {weight: 6,  types: [nominee_borrower]}
+        - {weight: 6,  types: [debt_concealment]}
+        - {weight: 9,  types: [loan_stacking]}
+        - {weight: 9,  types: [appraiser_collusion]}
+        - {weight: 9,  types: [employer_collusion]}
+        - {weight: 9,  types: [staged_income]}
+  v2_1:                            # v2 ที่แก้รอยของตัวสร้างข้อมูล 2 จุด
+    extends: v2
+    world:
+      same_branch_share: 0.167     # ใบต่อไปของแผนเดียวกันยื่นสาขาเดิมกี่ส่วน (เท่าลูกค้าเก่าสุจริต)
+      forgery_always_traces: true  # ปลอมเอกสารอย่างเดียวก็ทิ้งร่องรอยใน tamper_score
+  v3:                              # v2_1 + ภาวะเศรษฐกิจ (ที่มาใน ECONOMY_TH.md)
+    extends: v2_1
+    world:
+      version: 3
+    fraud:
+      inquiries: {base: 0.4, pressure: 1.2, strategic_default: 1.0, loan_stacking: 1.0}  # การยื่นกู้ที่อื่นล่าสุดในเครดิตบูโร
+      generator_plans:
+        - {weight: 10, types: [income_inflation, document_forgery]}
+        - {weight: 5,  types: [occupation_fabrication, income_inflation, document_forgery]}
+        - {weight: 7,  types: [collateral_overvaluation]}
+        - {weight: 5,  types: [condition_misrepresentation]}
+        - {weight: 7,  types: [double_pledge]}
+        - {weight: 5,  types: [ownership_fraud, document_forgery]}
+        - {weight: 5,  types: [identity_misuse, document_forgery]}
+        - {weight: 5,  types: [nominee_borrower]}
+        - {weight: 5,  types: [debt_concealment]}
+        - {weight: 7,  types: [loan_stacking]}
+        - {weight: 7,  types: [appraiser_collusion]}
+        - {weight: 7,  types: [employer_collusion]}
+        - {weight: 7,  types: [staged_income]}
+        - {weight: 12, types: [strategic_default]}
+        - {weight: 6,  types: [strategic_default, collateral_overvaluation]}
+    repayment:                     # assumed ทั้งหมด
+      horizon_months: 36           # สังเกตไม่เกินกี่งวด
+      default_after_missed: 3      # ค้างติดกันกี่งวดจึงเป็นหนี้เสีย (90 วัน)
+      strategic_extra_months: 5    # intensity 1 = จ่ายงวดเดียว, 0 = จ่าย 6 งวด
+      walk_away:                   # โอกาสที่แผนอื่นตั้งใจทิ้งหนี้ด้วย
+        {identity_misuse: 0.9, ownership_fraud: 0.7, double_pledge: 0.6, loan_stacking: 0.6, nominee_borrower: 0.6,
+         appraiser_collusion: 0.6, collateral_overvaluation: 0.4, condition_misrepresentation: 0.3, employer_collusion: 0.5,
+         occupation_fabrication: 0.3, income_inflation: 0.15, staged_income: 0.3, debt_concealment: 0.15, document_forgery: 0.15}
+      savings_months_mean: 3.0     # เงินเก็บ คิดเป็นจำนวนเดือนของรายได้
+      expense_cut_max: 0.45        # รัดเข็มขัดหรือครอบครัวช่วยได้ไม่เกินเท่าไรของรายจ่าย ปรับให้ผู้ขอกู้สุจริตทั้งหมดในช่วง current ผิดนัดราว 10% (หนี้เสียครัวเรือนไทย 9.85%)
+      shock_hazard: {normal: 0.004, recession: 0.012}   # โอกาสรายได้หายต่อเดือน
+      shock_months: 6
+      sale_cost: {vehicle: 0.30, property: 0.25}        # ขายทอดตลาดได้ต่ำกว่าราคา รวมค่าใช้จ่ายยึด
+      yearly_wear: 0.12
+      vehicle_hidden_rate: 0.5     # คนตั้งใจทิ้งหนี้ซ่อนหรือขายรถไปแล้ว
+      double_pledge_share: 0.4     # ส่วนที่ได้เมื่อเจ้าหนี้หลายรายแย่งหลักประกันเดียวกัน
+    economy:
+      fixed_phase: null            # ใส่ชื่อ phase เพื่อตรึงเศรษฐกิจไว้ช่วงเดียว
+      transition_days: 30
+      cycle:                       # assumed: ลำดับและความยาว
+        - {phase: current, days: 90}
+        - {phase: recession, days: 180}
+        - {phase: recovery, days: 120}
+        - {phase: normal, days: 120}
+      phases:
+        normal:    {recession: 0, wage_employee: 1, wage_self_employed: 1, price_food: 1, price_fuel: 1, price_other: 1, aid_per_adult: 0}
+        # current: ค่าจ้าง สศช. Q3/2569, อาหารและเงินเฟ้อพื้นฐาน พ.ย. 2569, ดีเซล 29.94 (10 มี.ค. 2569) เป็น 38.64 บาท (29 ธ.ค. 2569)
+        # aid = ไทยช่วยไทยพลัส 1,000 บาทต่อ 2 เดือน (สิ้นสุด 30 พ.ย. 2569) ใส่ไว้โดยสมมติว่ามีมาตรการต่อ; recession 0.3 assumed
+        current:   {recession: 0.3, wage_employee: 0.9984, wage_self_employed: 0.9802, price_food: 1.0358, price_fuel: 1.29, price_other: 1.0159, aid_per_adult: 500}
+        # สองช่วงนี้ assumed ทั้งหมด
+        recession: {recession: 1, wage_employee: 0.98, wage_self_employed: 0.96, price_food: 1.07, price_fuel: 1.35, price_other: 1.03, aid_per_adult: 500}
+        recovery:  {recession: 0.4, wage_employee: 1.0, wage_self_employed: 0.99, price_food: 1.05, price_fuel: 1.15, price_other: 1.03, aid_per_adult: 0}
+      expense_share: {food: 0.376, fuel: 0.09}   # อาหารจากสำนักงานสถิติฯ 2568; น้ำมัน assumed จากหมวดเดินทาง 15.3%
+      expense_ratio:               # รายจ่าย/รายได้ก่อนหักหนี้ ใกล้เคียงสำนักงานสถิติฯ 2568 การจับคู่อาชีพ assumed
+        {salaried: 0.80, government: 0.75, business_owner: 0.76, freelance: 0.83, farmer: 0.68, driver: 0.86, daily_wage: 0.86}
+      # ต่อจากนี้ assumed ทั้งหมด
+      expense_sigma: 0.15
+      household_size_weights: [22, 32, 23, 15, 8]   # 1-5 คน เฉลี่ยราว 2.5 คน
+      recession_income_loss: {salaried: 0.05, government: 0.0, business_owner: 0.18, freelance: 0.16, farmer: 0.08, driver: 0.12, daily_wage: 0.14}
+      work_fuel_share: {driver: 0.30, farmer: 0.12, business_owner: 0.05}
+      income_shock_rate: {normal: 0.01, recession: 0.08}   # ตกงานหรือรายได้หายกะทันหัน
+      income_shock_loss: 0.45
+      debt_growth: 0.20
+      pressure_midpoint: 0.0       # เงินเหลือ/รายได้ ที่ทำให้แรงกดดัน = 0.5
+      pressure_scale: 0.12
+      overdue_multiplier: {base: 0.4, pressure: 2.4}
+      debt_hiding: 0.25            # คนลำบากแจ้งหนี้ต่ำกว่าจริงได้มากขึ้น แม้ไม่ได้ตั้งใจโกง
+      strained_ask: 0.30           # คนสุจริตที่ลำบากขอวงเงินใกล้เพดานขึ้น
+      collateral_loss: {vehicle: 0.12, property: 0.06}
+      demand_growth: 0.30          # จำนวนผู้ขอกู้เพิ่มในช่วงถดถอย
+  v3_normal:    {extends: v3, economy: {fixed_phase: normal}}
+  v3_current:   {extends: v3, economy: {fixed_phase: current}}
+  v3_recession: {extends: v3, economy: {fixed_phase: recession}}

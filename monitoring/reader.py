@@ -1,0 +1,241 @@
+"""อ่านผลการจำลองตาม DATA_FORMAT.md (schema 0.1) แล้วรวมเป็น 1 แถวต่อ 1 ใบสมัครที่ตัดสินจบแล้ว
+
+ปัจจัยใน `f` สร้างจากข้อมูลฝั่ง officer/ เท่านั้น:
+  1 = พบ, 0 = ตรวจแล้วไม่พบ, ไม่มี key = ไม่ได้ตรวจ (ไม่นับในสถิติ)
+"""
+import json
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+FILES = {
+    "app": "officer/applications.jsonl",
+    "doc": "officer/documents_added.jsonl",
+    "ver": "officer/verifications.jsonl",
+    "dec": "officer/decisions.jsonl",
+    "out": "truth/outcomes.jsonl",
+}
+
+
+def features(app, vers, metrics, cfg):
+    t, f = cfg["thresholds"], {}
+
+    def put(name, value, test):
+        if value is not None:
+            f[name] = int(test(value))
+
+    put("ltv_high", metrics.get("ltv"), lambda v: v > t["ltv_high"])
+    put("dsr_high", metrics.get("dsr"), lambda v: v > t["dsr_high"])
+    scores = [s for d in app.get("documents", [])
+              if (s := (d.get("scan") or {}).get("tamper_score")) is not None]
+    put("tamper_high", max(scores, default=None), lambda v: v >= t["tamper_high"])
+    ap = app.get("collateral", {}).get("appraisal") or {}
+    if ap.get("appraised_value") is not None and ap.get("reference_value"):
+        put("appraisal_gap", ap["appraised_value"] / ap["reference_value"],
+            lambda v: v >= t["appraisal_over_reference"])
+    who = app.get("applicant", {})
+    put("new_job", who.get("months_in_job"), lambda v: v < t["new_job_months"])
+    put("informal_income", who.get("occupation"), lambda v: v in cfg["informal_occupations"])
+    for v in vers:
+        if v.get("result") in ("pass", "fail"):
+            k = "chk_" + v["check_type"]
+            f[k] = max(f.get(k, 0), int(v["result"] == "fail"))
+    return f
+
+
+def to_round(app, vers, dec, out, cfg):
+    m = dec.get("metrics") or {}
+    # ผลตรวจที่มาหลังคำตัดสินไม่ใช่สิ่งที่เจ้าหน้าที่รู้ตอนนั้น จึงไม่นับเป็นปัจจัย
+    end = datetime.fromisoformat(dec["decided_at"])
+    vers = [v for v in vers if not v.get("completed_at") or datetime.fromisoformat(v["completed_at"]) <= end]
+    return {
+        "id": app["application_id"], "case": out.get("case_id"), "t": dec.get("decided_at"),
+        "col": app["collateral"]["type"], "br": app.get("branch_id"),
+        "ltv": m.get("ltv"), "dsr": m.get("dsr"), "irr": m.get("irr"),
+        "fraud": int(bool(out["is_fraud"])), "strat": sorted(out.get("fraud_types") or []),
+        "res": out["result"], "win": out.get("winner"), "codes": out.get("decisive_codes") or [],
+        "loss": out.get("loss_exposure_thb") or 0, "by": dec.get("decided_by"), "amt": dec.get("approved_amount") or 0,   # วงเงินที่อนุมัติ, 0 = ไม่อนุมัติ
+        "f": features(app, vers, m, cfg),
+        # วงเงินที่ขอของทุจริตที่ถูกบล็อก ใช้เทียบกับวงเงินที่หลุด
+        **({"ask": app["loan"]["requested_amount"]} if out["is_fraud"] and not dec.get("approved_amount")
+           and (app.get("loan") or {}).get("requested_amount") else {}),
+        # รหัสกฎที่ Agent เจ้าหน้าที่สร้างเองและใช้ปฏิเสธเคสนี้
+        **({"ru": ru} if (ru := sorted({r["config_key"] for r in dec.get("reasons") or []
+                                        if r.get("code") == "OFFICER_RULE" and r.get("config_key")})) else {}),
+        # สุจริตที่ควรผ่านตามความจริงหรือไม่ (1/0) ไม่มี key = แหล่งข้อมูลไม่ได้บอก
+        **({"el": int(out["eligible_on_truth"])} if out.get("eligible_on_truth") is not None else {}),
+    }
+
+
+class RunReader:
+    """ตามอ่าน (tail) โฟลเดอร์ run เดียว เรียก poll() ซ้ำได้เรื่อย ๆ"""
+
+    def __init__(self, run_dir, cfg):
+        self.dir, self.cfg = Path(run_dir), cfg
+        self.pos = dict.fromkeys(FILES, 0)
+        self.app, self.doc, self.ver, self.dec, self.out = {}, {}, {}, {}, {}
+        self.bad_lines = 0
+
+    def _new(self, key):
+        p = self.dir / FILES[key]
+        if not p.exists():
+            return
+        with p.open("rb") as fh:
+            fh.seek(self.pos[key])
+            for line in fh:
+                if not line.endswith(b"\n"):
+                    break  # ผู้เขียนยังเขียนบรรทัดนี้ไม่จบ รอรอบหน้า
+                self.pos[key] += len(line)
+                if line.strip():
+                    try:
+                        yield json.loads(line)
+                    except ValueError:
+                        self.bad_lines += 1
+
+    def truncated(self):
+        return any((self.dir / f).exists() and (self.dir / f).stat().st_size < self.pos[k]
+                   for k, f in FILES.items())
+
+    def poll(self):
+        # อ่าน outcome ก่อน: ข้อมูลอื่นของใบสมัครนั้นถูกเขียนก่อนแล้ว จึงไม่ตกผลตรวจ
+        for o in self._new("out"):
+            self.out[o["application_id"]] = o
+        for a in self._new("app"):
+            self.app[a["application_id"]] = a
+        for d in self._new("doc"):   # เอกสารที่ผู้กู้ส่งเพิ่มก่อนตัดสินรอบสุดท้าย
+            self.doc.setdefault(d["application_id"], []).extend(d.get("documents") or [])
+        for v in self._new("ver"):
+            self.ver.setdefault(v["application_id"], []).append(v)
+        for d in self._new("dec"):
+            if d.get("is_final"):
+                self.dec[d["application_id"]] = d
+        rows = []
+        for i in [i for i in self.out if i in self.app and i in self.dec]:
+            app = self.app.pop(i)
+            app["documents"] = (app.get("documents") or []) + self.doc.pop(i, [])
+            rows.append(to_round(app, self.ver.pop(i, []), self.dec.pop(i),
+                                 self.out.pop(i), self.cfg))
+        return rows
+
+
+class DbReader:
+    """อ่านฐานข้อมูล knowledge (knowledge/SCHEMA.md 0.1) แบบ read-only ตาม seq"""
+
+    def __init__(self, path, cfg):
+        self.path, self.cfg, self.seq, self.bad_lines = Path(path), cfg, 0, 0
+        self.con = sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
+        self.con.row_factory = sqlite3.Row
+        # มีผลจริงแม้รอบเดียว จะไม่ปนข้อมูลตัวอย่าง
+        self.sample = not self.has_real()
+
+    def has_real(self):
+        return bool(self.con.execute("SELECT EXISTS(SELECT 1 FROM truth_outcome JOIN run USING (run_id) WHERE is_sample = 0)").fetchone()[0])
+
+    def truncated(self):
+        last = self.con.execute("SELECT COALESCE(MAX(seq), 0) FROM truth_outcome").fetchone()[0]
+        return last < self.seq or (self.sample and self.has_real())
+
+    def total(self):
+        """จำนวนรอบจริงทั้งหมด (รวม, ทุจริต) นับรอบที่สุ่มไม่เก็บรายละเอียดด้วย"""
+        n = fraud = 0
+        for (run,) in self.con.execute("SELECT run_id FROM run WHERE is_sample = ?", (int(self.sample),)).fetchall():
+            a = self.con.execute("SELECT SUM(n), SUM(CASE WHEN result LIKE 'fraud%' THEN n ELSE 0 END) FROM kn_rollup WHERE run_id = ?", (run,)).fetchone()
+            if a[0] is None:   # run ที่ import จากไฟล์ไม่มี rollup และเก็บครบทุกรอบ
+                a = self.con.execute("SELECT SUM(sample_weight), SUM(sample_weight * is_fraud) FROM truth_label JOIN truth_outcome USING (run_id, application_id) WHERE run_id = ?", (run,)).fetchone()
+            n, fraud = n + (a[0] or 0), fraud + (a[1] or 0)
+        return round(n), round(fraud)
+
+    def progress(self):
+        """ความก้าวหน้าของเจ้าหน้าที่: แบ่งเคสทุจริตของ run ล่าสุดเป็น 3 ช่วงเท่า ๆ กันตามวันที่ยื่น
+        แต่ละวิธีได้ [ผ่าน, ทั้งหมด] ต่อช่วง ใช้ kn_rollup ซึ่งนับทุกเคส ไม่ใช่เฉพาะที่สุ่มเก็บ"""
+        run = self.con.execute("SELECT run_id FROM truth_outcome JOIN run USING (run_id) WHERE is_sample = ? ORDER BY seq DESC LIMIT 1", (int(self.sample),)).fetchone()
+        got = run and self.con.execute(
+            "SELECT day, fraud_types, result, SUM(n) n FROM kn_rollup WHERE run_id = ? AND result LIKE 'fraud%' GROUP BY 1, 2, 3 ORDER BY 1", (run[0],)).fetchall()
+        if not got:
+            return None
+        per_day = {}
+        for r in got:
+            per_day[r["day"]] = per_day.get(r["day"], 0) + r["n"]
+        total, seen, third = sum(per_day.values()), 0, {}
+        for d, n in per_day.items():
+            third[d], seen = min(2, 3 * seen // total), seen + n
+        types, sets = {}, {}
+        for r in got:
+            kinds = json.loads(r["fraud_types"])
+            for table, key in [(sets, "+".join(sorted(kinds)))] + [(types, k) for k in kinds]:
+                c = table.setdefault(key, [[0, 0], [0, 0], [0, 0]])[third[r["day"]]]
+                c[0] += r["n"] * (r["result"] == "fraud_approved")
+                c[1] += r["n"]
+        return {"types": types, "sets": {k: v for k, v in sets.items() if min(v[0][1], v[2][1]) >= 20}}
+
+    def poll(self, limit=5000):
+        rows = []
+        for o in self.con.execute(
+                """SELECT o.*, a.branch_id, a.occupation, a.months_in_job, a.collateral_type, a.appraised_value, a.reference_value, a.requested_amount, d.decision_id,
+                          d.decided_at, d.decided_by, d.approved_amount, d.ltv, d.dsr, d.irr, t.case_id, t.is_fraud, t.sample_weight
+                   FROM truth_outcome o JOIN run r USING (run_id)
+                   JOIN obs_application a USING (run_id, application_id)
+                   JOIN truth_label t USING (run_id, application_id)
+                   JOIN obs_decision d ON d.run_id = o.run_id AND d.application_id = o.application_id AND d.is_final = 1
+                   WHERE o.seq > ? AND r.is_sample = ? ORDER BY o.seq LIMIT ?""",
+                (self.seq, int(self.sample), limit)).fetchall():
+            get = lambda cols, table: self.con.execute(
+                f"SELECT {cols} FROM {table} WHERE run_id = ? AND application_id = ?", (o["run_id"], o["application_id"])).fetchall()
+            app = {"application_id": o["application_id"], "branch_id": o["branch_id"],
+                   "loan": {"requested_amount": o["requested_amount"]},
+                   "applicant": {"occupation": o["occupation"], "months_in_job": o["months_in_job"]},
+                   "collateral": {"type": o["collateral_type"], "appraisal": {
+                       "appraised_value": o["appraised_value"], "reference_value": o["reference_value"]}},
+                   "documents": [{"scan": dict(d)} for d in get("tamper_score", "obs_document")]}
+            dec = {"decided_at": o["decided_at"], "decided_by": o["decided_by"], "approved_amount": o["approved_amount"],
+                   "reasons": [dict(r) for r in self.con.execute(
+                       "SELECT code, config_key FROM obs_decision_reason WHERE run_id = ? AND decision_id = ? AND code = 'OFFICER_RULE'",
+                       (o["run_id"], o["decision_id"]))],
+                   "metrics": {k: o[k] for k in ("ltv", "dsr", "irr")}}
+            out = {"case_id": o["case_id"], "is_fraud": o["is_fraud"], "result": o["result"], "winner": o["winner"],
+                   "fraud_types": sorted(x[0] for x in get("fraud_type", "truth_manipulation")),
+                   "eligible_on_truth": o["eligible_on_truth"] if "eligible_on_truth" in o.keys() else None,
+                   "decisive_codes": json.loads(o["decisive_codes"]), "loss_exposure_thb": o["loss_exposure_thb"]}
+            row = to_round(app, [dict(v) for v in get("check_type, result, completed_at", "obs_verification")], dec, out, self.cfg)
+            if o["sample_weight"] != 1:
+                row["w"] = o["sample_weight"]   # แถวนี้แทนกี่รอบจริง
+            rows.append(row)
+            self.seq = o["seq"]
+        return rows
+
+
+def read_rules(path):
+    """rules.json ของ duel: กฎที่ Agent เจ้าหน้าที่สร้าง เก็บเฉพาะส่วนที่หน้าเว็บใช้"""
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    return [{k: r.get(k) for k in ("id", "state", "text", "born", "n", "fraud", "honest", "trial")} for r in d["rules"]]
+
+
+def read_points(path, keep=2000):
+    """metrics.jsonl ของ duel: คะแนน reward ต่อช่วง นับทุกเคส (รุ่นก่อน 3 ไม่มีคะแนน จะได้ list ว่าง)"""
+    rows = []
+    with Path(path).open("rb") as fh:
+        for line in fh:
+            if not line.endswith(b"\n"):
+                break
+            m = json.loads(line)
+            if "customer_points" in m and m.get("cases"):
+                rows.append({"z": m["total_cases"], "n": m["cases"], "fraud": m["fraud"],
+                             "c": round(m["customer_points"], 2), "o": round(m["officer_points"], 2),
+                             # ผ่านอนุมัติ, ผิดเกณฑ์สินเชื่อทั่วไป, สุจริตที่ควรผ่าน, สุจริตที่ถูกสงสัยผิด
+                             **{a: m[b] for a, b in (("k", "fraud_approved"), ("pol", "fraud_policy_reject"),
+                                                     ("he", "honest_eligible"), ("fa", "false_alarm"),
+                                                     # ทุจริตที่ผ่านและได้เงินเกินสิทธิ์, ผลสอบ (มีเฉพาะช่วงที่สอบ)
+                                                     ("g", "fraud_approved_gain"), ("ex", "exam_fraud_blocked_rate")) if b in m}})
+    return rows[-keep:]
+
+
+def read_exams(path):
+    """evaluation.json ของ duel: ผลสอบเฉลี่ยทุกชุดสุ่ม แยกตามรุ่นของเจ้าหน้าที่ (ไฟล์รุ่นเก่าไม่มีผลสอบ จะได้ list ว่าง)"""
+    d, out = json.loads(Path(path).read_text(encoding="utf-8")), []
+    for g in d if isinstance(d, list) else []:
+        runs = [r["exam"] for r in g.get("runs") or [] if r.get("exam")]
+        if runs:
+            out.append({"who": g["officer"], "seeds": len(runs),
+                        "at": [[round(sum(e["cases"] for e in x) / len(x)), round(sum(e["exam_fraud_blocked_rate"] for e in x) / len(x), 4)]
+                               for x in zip(*runs)]})
+    return out

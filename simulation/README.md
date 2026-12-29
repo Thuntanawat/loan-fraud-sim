@@ -1,0 +1,98 @@
+# loan-sim / simulation
+
+ระบบจำลองบริษัทสินเชื่อมีหลักประกัน 7 ประเภท 6 สาขา ข้อมูลสังเคราะห์ทั้งหมด. ต้องมี Python 3.11+ และ PyYAML
+
+```bash
+python3 run_batch.py --profile v2 --n 2000 --seed 7       # ผลอยู่ใน runs/v2-seed7-n2000/ (report.md, run.json, officer/, truth/)
+python3 run_batch.py --n 1000 --seed 7                    # โลกเดิม (v1) ผลอยู่ใน runs/v1-seed7-n1000/
+python3 -m pytest -q                                      # ต้องมี pytest
+```
+
+เมื่อแก้โค้ดหรือ config แล้วรัน seed เดิม ให้ตั้งชื่อใหม่ด้วย `--out runs/<run_id>` เพราะฐานข้อมูล knowledge ไม่รับ run_id เดิมที่เนื้อหาเปลี่ยน. ชุดอ้างอิงคือ `runs/seed7-n1000-r2` (v1) และ `runs/v2-seed7-n2000` (v2) (ชุด `seed7-n1000` ถูกแทนที่ เพราะระยะผ่อนบอกใบ้ว่าใบไหนทุจริต)
+
+แก้เกณฑ์ทุกค่าได้ที่ `config.yaml`. ที่มาอยู่ใน `RULES_TH.md`. รูปแบบข้อมูลอยู่ใน `../DATA_FORMAT.md`
+
+## API สำหรับ agent (ทำงานในหน่วยความจำ ไม่เขียนไฟล์)
+
+```python
+from loansim import LoanSim, BaselineOfficer, assess, process_application, make_outcome
+
+sim = LoanSim(seed=1)                                   # LoanSim(cfg, seed); cfg = load_config(path)
+app, truth = sim.honest_application(collateral_type=None, branch_id=None)
+apps, truths = sim.fraud_applications(
+    [{"type": "income_inflation", "intensity": 0.4}, {"type": "document_forgery", "intensity": 0.6}],
+    source="agent:customer", strategy_id="S-001", collateral_type="pickup")
+ver = sim.verify(app["application_id"], "registry_lookup", round_no=1)
+a = assess(app, [ver], sim.cfg)     # metrics, policy_failures, signals, adverse, missing_documents
+
+# หรือให้ระบบเดินเรื่องครบทุกรอบ แล้วเทียบกับเฉลย
+decisions, verifications, documents_added = process_application(sim, BaselineOfficer(sim.cfg), app)
+outcome = make_outcome(app, truth, decisions, verifications, sim.cfg)
+```
+
+Agent เจ้าหน้าที่ของตัวเองต้องมี `name`, `initial_checks(application)` และ `decide(application, verifications, round_no)` ที่คืน `outcome, metrics, reasons` และถ้าต้องการ `requested_checks, requested_documents` (ดู `loansim/officer.py`). รอบสุดท้าย (`process.max_rounds`) ต้องเป็น approve หรือ reject
+
+- **ห้ามส่ง `sim` หรือ `truth` ให้ officer:** `sim` เก็บเฉลยไว้ภายใน ให้ตัวคุมการทดลองเป็นผู้เรียก `sim.verify`
+- `double_pledge` และ `loan_stacking` คืนใบสมัครหลายใบ ต้องพิจารณาทุกใบ
+- `sim` จำแค่ `world.retention` ใบล่าสุด (5,000) หน่วยความจำจึงไม่โตเมื่อรันยาว
+- `sim.export_state()` คืน dict ที่บันทึกเป็น JSON ได้ และ `sim.import_state(state)` ทำให้ `LoanSim` ใหม่ที่ใช้ config และ seed เดิมเล่นต่อได้ผลเหมือนเดิมทุกค่า. state มีเฉลยอยู่ข้างใน. สถานะของ officer ไม่รวมอยู่ในนี้
+- ตรวจซ้ำได้ผลเดิม ยกเว้นผลเดิม `inconclusive` และ `internal_duplicate_search` ซึ่งเห็นสาขาอื่นหลัง `process.branch_sync_lag_hours`
+
+## โลก v2
+
+`load_config(profile="v2")` เปิดกลโกงใหม่ 4 แบบ และทำให้คนสุจริตซ้อนทับกับร่องรอยเหล่านั้น. ไม่ใส่ profile จะได้โลก v1 เดิมทุก record. รายชื่อที่ใช้ได้: `fraud_types(cfg)`
+
+| แบบ | ผลของ intensity | ร่องรอย | คนสุจริตที่คล้ายกัน |
+|---|---|---|---|
+| `loan_stacking` | จำนวนสาขารวม 2–4 | คนเดียวกันหลายใบ เห็นหลังสาขาซิงก์ | ลูกค้าเก่ากู้เพิ่ม |
+| `appraiser_collusion` | ราคาสูงเกินจริงสูงสุด +60% | `second_appraisal` หรือสถิติของ `appraiser_id` | ผู้ประเมินที่หละหลวม และลูกค้าสุจริตของผู้ประเมินคนเดียวกัน |
+| `employer_collusion` | รายได้สูงสุด +120% | ใบสมัครกระจุกที่ `employer_name`, `income_crosscheck` จับได้ราว 45% | พนักงานนายจ้างรายใหญ่ |
+| `staged_income` | รายได้สูงสุด +90% | อายุงานมักสั้น, `income_crosscheck` จับได้ราว 30% | คนเพิ่งเปลี่ยนงาน |
+
+**`profile="v2_1"`** คือ v2 ที่แก้รอยของตัวสร้างข้อมูล 2 จุด: ใน v2 แผนหลายใบไม่เคยยื่นสาขาเดิม (คนสุจริตยื่น) และ `document_forgery` อย่างเดียวไม่ทิ้งร่องรอยใด. ใช้ v2_1 กับงานใหม่ ส่วน v2 คงผลเดิมไว้เทียบ
+
+ผู้ประเมินและนายจ้างที่ร่วมมือถูกเปลี่ยนเป็นรายใหม่เมื่อใช้ครบจำนวนครั้ง บัญชีดำจึงใช้ได้ชั่วคราว. ลูกค้าสุจริตบางส่วนยื่นหลักประกันเดิมซ้ำด้วย การปฏิเสธใบซ้ำทุกใบจึงโดนคนสุจริต
+
+`fraud_applications(..., tactics={...})` (v2 เท่านั้น ใส่เฉพาะที่ต้องการ):
+
+- `ask_level` 0–1: ขอใกล้เพดานแค่ไหน
+- `pledge_gap_hours` 0–72: เวลาห่างระหว่างสาขา ใบหลังมี `submitted_at` ในอนาคต
+- `channel`: `branch` หรือ `online`
+- `avoid_ring` true/false: นอมินีใช้เบอร์ใหม่ แต่ `field_visit` จับได้ง่ายขึ้น (80% เป็น 95%)
+
+## โลก v3: เศรษฐกิจและการผ่อนหลังอนุมัติ
+
+`profile="v3"` เศรษฐกิจหมุนเป็นรอบ เริ่มจากปัจจุบัน; `v3_normal`, `v3_current`, `v3_recession` ตรึงไว้ช่วงเดียวเพื่อเทียบกัน. ที่มาอยู่ใน `ECONOMY_TH.md`
+
+```python
+sim.economy()   # phase, recession 0-1, income_index, cost_index, fuel_index, aid_per_adult (ข้อมูลสาธารณะ)
+sim.now()       # เวลาปัจจุบันของโลก
+performance, hidden = sim.repay(application_id)
+# performance: statuses, months_paid, defaulted, default_month, outstanding_thb, recovered_thb, known_at
+# hidden:      default_type (strategic/hardship/None), credit_loss_thb, kept_thb, profit_thb
+outcome = make_outcome(app, truth, decisions, verifications, sim.cfg, repayment=(performance, hidden))
+```
+
+- ทุกคนอยู่ในเศรษฐกิจเดียวกัน แรงกดดันไม่ได้บอกว่าใครโกง. ผลของแรงกดดันต่อการตัดสินใจโกงเป็นหน้าที่ของ agent ลูกค้า ตัวจำลองไม่ปรับอัตราทุจริตให้
+- `sim.repay` ขึ้นกับ seed และ application_id เท่านั้น แต่ใบต้องยังอยู่ใน `world.retention` จึงควรเรียกตอนตัดสิน แล้วเก็บผลไว้จนถึง `known_at`
+- เรียก `sim.repay` กับใบที่ถูกปฏิเสธได้ เพื่อวัดว่าปฏิเสธถูกคนหรือไม่ แต่ห้ามบอกเจ้าหน้าที่
+- `strategic_default` ทิ้งร่องรอยอ่อน ๆ ใน `recent_inquiries` และ `months_at_address` ซึ่งคนสุจริตที่ลำบากก็มี. แผนโกงอื่นมีโอกาสทิ้งหนี้ตาม `repayment.walk_away`
+- ยังไม่นับค่างวดของใบอื่นที่คนเดียวกันได้อนุมัติ และไม่มีต้นทุนเงินทุน
+
+## intensity มีผลอย่างไร (v1)
+
+| แผน | ผล |
+|---|---|
+| `income_inflation`, `collateral_overvaluation`, `condition_misrepresentation`, `debt_concealment` | มาก = ตัวเลขเท็จห่างความจริงมากขึ้น |
+| `document_forgery` | มาก = เอกสารตรงกับที่แจ้งบ่อยขึ้น แต่ `tamper_score` สูงขึ้น |
+| `double_pledge` | จำนวนสาขารวม 2–4 |
+| `nominee_borrower` | โอกาสใช้เบอร์/ที่อยู่ร่วมกับนอมินีรายอื่น |
+| `occupation_fabrication`, `ownership_fraud`, `identity_misuse` | ไม่มีผล |
+
+## ข้อจำกัดรุ่นนี้
+
+- อนุมัติเต็มจำนวนหรือไม่อนุมัติ ยังไม่เสนอวงเงินใหม่ และยังไม่จำลองการผ่อนหรือหนี้เสียหลังอนุมัติ
+- `condition_misrepresentation` แทบไม่ทิ้งร่องรอยในใบสมัคร จับได้เมื่อสั่ง `second_appraisal`
+- คนทุจริตในโลกจำลองขอวงเงินต่อมูลค่าสูงกว่าคนสุจริตเล็กน้อย (AUC ราว 0.60) เป็นพฤติกรรมที่เดาไว้ risk model จะเรียนรู้สิ่งนี้ด้วย
+- ถ้าสร้างและตัดสินทีละเคส การค้นใบซ้ำในรอบ 2–3 จะเห็นใบที่คนเดิมยื่นทีหลังเฉพาะในแผนทุจริต เพราะลูกค้าเก่าสุจริตยังไม่ถูกสร้าง ผลจึงบอกใบ้เฉลย. `run_batch` ไม่มีปัญหานี้เพราะสร้างครบก่อนตัดสิน ส่วน `agents/duel/loansim_env.py` ชดเชยเองด้วย `COMES_BACK` ถ้าจะแก้ในตัวจำลองต้องเอาส่วนนั้นออกพร้อมกัน
+- เอกสารเป็นข้อมูลโครงสร้าง ไม่มีภาพ

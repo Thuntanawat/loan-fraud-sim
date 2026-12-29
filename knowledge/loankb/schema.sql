@@ -1,0 +1,198 @@
+-- loan-sim knowledge DB, schema 0.3 (SQLite). Prefix บอกว่าใครเห็นได้:
+--   obs_   = รู้ได้ตอนตัดสินใจ   truth_ = เฉลยซ่อน   kn_ / v_ = สรุปหลังจบรอบ (ใช้เฉลย)
+CREATE TABLE IF NOT EXISTS run (
+  run_id TEXT PRIMARY KEY,
+  is_sample INTEGER NOT NULL CHECK (is_sample IN (0,1)),
+  data_schema_version TEXT,
+  ingested_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS obs_application (
+  run_id TEXT NOT NULL REFERENCES run(run_id),
+  application_id TEXT NOT NULL,
+  submitted_at TEXT NOT NULL,
+  branch_id TEXT NOT NULL,
+  officer_id TEXT,
+  channel TEXT,
+  applicant_id TEXT, national_id TEXT, age INTEGER, applicant_province TEXT,
+  occupation TEXT, employer_name TEXT, months_in_job INTEGER,
+  declared_monthly_income INTEGER, declared_monthly_debt INTEGER,
+  phone_hash TEXT, address_hash TEXT,
+  collateral_id TEXT, collateral_type TEXT NOT NULL, registration_no TEXT,
+  collateral_province TEXT, declared_owner_national_id TEXT, declared_lien INTEGER,
+  collateral_attributes TEXT,
+  appraised_value INTEGER, reference_value INTEGER, appraiser_id TEXT, appraisal_method TEXT,
+  purpose TEXT, requested_amount INTEGER, term_months INTEGER, annual_rate REAL,
+  upfront_fees INTEGER, monthly_installment INTEGER,
+  extra_json TEXT,
+  ingested_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_app_time ON obs_application(submitted_at);
+CREATE INDEX IF NOT EXISTS ix_app_coll ON obs_application(collateral_type, branch_id);
+
+CREATE TABLE IF NOT EXISTS obs_document (
+  run_id TEXT NOT NULL, application_id TEXT NOT NULL, document_id TEXT NOT NULL,
+  doc_type TEXT NOT NULL, issuer TEXT, issued_date TEXT, holder_national_id TEXT,
+  tamper_score REAL, legibility REAL, fields_json TEXT, extra_json TEXT,
+  received_round INTEGER NOT NULL DEFAULT 0,  -- 0 = มากับใบสมัคร, n = ส่งเพิ่มหลังคำตัดสินรอบ n
+  PRIMARY KEY (run_id, document_id),
+  FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_doc_app ON obs_document(run_id, application_id);
+
+CREATE TABLE IF NOT EXISTS obs_verification (
+  run_id TEXT NOT NULL, verification_id TEXT NOT NULL, application_id TEXT NOT NULL,
+  check_type TEXT NOT NULL, round INTEGER, completed_at TEXT NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('pass','fail','inconclusive')),
+  findings_json TEXT, cost_thb INTEGER, extra_json TEXT,
+  PRIMARY KEY (run_id, verification_id),
+  FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_ver_app ON obs_verification(run_id, application_id);
+
+CREATE TABLE IF NOT EXISTS obs_decision (
+  run_id TEXT NOT NULL, decision_id TEXT NOT NULL, application_id TEXT NOT NULL,
+  round INTEGER NOT NULL, decided_at TEXT NOT NULL,
+  decided_by TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('approve','reject','request_info')),
+  is_final INTEGER NOT NULL CHECK (is_final IN (0,1)),
+  ltv REAL, dsr REAL, irr REAL,
+  verified_monthly_income INTEGER, total_monthly_debt INTEGER, collateral_value_used INTEGER,
+  requested_checks TEXT, approved_amount INTEGER,
+  fraud_score REAL, score_threshold REAL, top_features TEXT, requested_documents TEXT, extra_json TEXT,
+  PRIMARY KEY (run_id, decision_id),
+  FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_dec_app ON obs_decision(run_id, application_id, round);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_dec_final ON obs_decision(run_id, application_id) WHERE is_final = 1;
+
+CREATE TABLE IF NOT EXISTS obs_decision_reason (
+  run_id TEXT NOT NULL, decision_id TEXT NOT NULL, position INTEGER NOT NULL,
+  application_id TEXT NOT NULL,
+  code TEXT NOT NULL, effect TEXT NOT NULL, message_th TEXT,
+  metric TEXT, value REAL, threshold REAL, config_key TEXT, extra_json TEXT,
+  PRIMARY KEY (run_id, decision_id, position),
+  FOREIGN KEY (run_id, decision_id) REFERENCES obs_decision(run_id, decision_id)
+);
+CREATE INDEX IF NOT EXISTS ix_reason_app ON obs_decision_reason(run_id, application_id);
+CREATE INDEX IF NOT EXISTS ix_reason_code ON obs_decision_reason(code);
+
+-- ---------- เฉลยซ่อน ----------
+CREATE TABLE IF NOT EXISTS truth_run_config (
+  run_id TEXT PRIMARY KEY REFERENCES run(run_id), config_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS truth_label (
+  run_id TEXT NOT NULL, application_id TEXT NOT NULL,
+  case_id TEXT, is_fraud INTEGER NOT NULL CHECK (is_fraud IN (0,1)),
+  customer_agent TEXT, customer_agent_version TEXT, strategy_id TEXT,
+  episode_no INTEGER, attempt_no INTEGER,
+  sample_weight REAL NOT NULL DEFAULT 1 CHECK (sample_weight >= 1),
+  true_monthly_income INTEGER, true_occupation TEXT, true_monthly_debt INTEGER,
+  true_collateral_value INTEGER, true_owner INTEGER, true_lien INTEGER, tactics TEXT,
+  extra_json TEXT,
+  PRIMARY KEY (run_id, application_id),
+  FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_truth_strategy ON truth_label(strategy_id);
+CREATE TABLE IF NOT EXISTS truth_manipulation (
+  run_id TEXT NOT NULL, application_id TEXT NOT NULL,
+  fraud_type TEXT NOT NULL, intensity REAL,
+  PRIMARY KEY (run_id, application_id, fraud_type),
+  FOREIGN KEY (run_id, application_id) REFERENCES truth_label(run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_manip_type ON truth_manipulation(fraud_type);
+CREATE TABLE IF NOT EXISTS truth_outcome (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,      -- ลำดับรอบที่จบแล้ว เพิ่มขึ้นเสมอ
+  run_id TEXT NOT NULL, application_id TEXT NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('fraud_approved','fraud_blocked','good_approved','good_rejected')),
+  winner TEXT NOT NULL, rounds INTEGER,
+  decisive_codes TEXT NOT NULL,
+  loss_exposure_thb INTEGER, verification_cost_thb INTEGER,
+  recorded_at TEXT NOT NULL,
+  eligible_on_truth INTEGER, extra_json TEXT,
+  UNIQUE (run_id, application_id),
+  FOREIGN KEY (run_id, application_id) REFERENCES truth_label(run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_outcome_result ON truth_outcome(result);
+
+-- บทเรียนที่ agent หรือคนเขียนหลังจบรอบ
+CREATE TABLE IF NOT EXISTS kn_lesson (
+  lesson_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL, application_id TEXT NOT NULL,
+  side TEXT NOT NULL CHECK (side IN ('officer','customer')),
+  author TEXT NOT NULL, lesson_text TEXT NOT NULL, created_at TEXT NOT NULL,
+  UNIQUE (run_id, application_id, side, author, lesson_text),
+  FOREIGN KEY (run_id, application_id) REFERENCES truth_outcome(run_id, application_id)
+);
+
+-- นับทุกรอบที่ส่งเข้ามา รวมรอบที่สุ่มไม่เก็บรายละเอียด
+CREATE TABLE IF NOT EXISTS kn_rollup (
+  run_id TEXT NOT NULL REFERENCES run(run_id), day TEXT NOT NULL, collateral_type TEXT NOT NULL,
+  fraud_types TEXT NOT NULL, officer_agent_version TEXT NOT NULL, result TEXT NOT NULL,
+  n INTEGER NOT NULL, n_kept INTEGER NOT NULL,
+  PRIMARY KEY (run_id, day, collateral_type, fraud_types, officer_agent_version, result)
+);
+CREATE TABLE IF NOT EXISTS kn_batch (
+  run_id TEXT NOT NULL REFERENCES run(run_id), batch_id TEXT NOT NULL,
+  n_cases INTEGER NOT NULL, recorded_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, batch_id)
+);
+
+-- ---------- views ----------
+-- สัญญาณที่เจ้าหน้าที่พบ ไม่มีเฉลย (1 แถวต่อสัญญาณ)
+CREATE VIEW IF NOT EXISTS v_signal AS
+  SELECT DISTINCT run_id, application_id, 'reason' AS source, code AS signal
+    FROM obs_decision_reason WHERE effect <> 'pass'
+  UNION
+  SELECT DISTINCT v.run_id, v.application_id, 'check', 'CHECK_FAIL:' || v.check_type
+    FROM obs_verification v
+    WHERE v.result = 'fail' AND NOT EXISTS (SELECT 1 FROM obs_decision d
+      WHERE d.run_id = v.run_id AND d.application_id = v.application_id
+        AND d.is_final = 1 AND julianday(v.completed_at) > julianday(d.decided_at));
+
+-- 1 แถวต่อรอบที่จบแล้ว พร้อมเฉลย: ใช้กับ monitoring และการวิเคราะห์
+CREATE VIEW IF NOT EXISTS v_round AS
+  SELECT o.seq, o.run_id, o.application_id, r.is_sample,
+    a.submitted_at, d.decided_at, o.recorded_at,
+    a.collateral_type, a.branch_id, a.occupation, a.requested_amount,
+    d.ltv, d.dsr, d.irr, d.outcome AS decision, d.approved_amount,
+    d.fraud_score, d.score_threshold, d.top_features,
+    (SELECT json_group_array(signal) FROM (SELECT signal FROM v_signal s
+       WHERE s.run_id = o.run_id AND s.application_id = o.application_id ORDER BY signal)) AS signals,
+    (SELECT json_group_array(check_type) FROM (SELECT DISTINCT check_type FROM obs_verification v
+       WHERE v.run_id = o.run_id AND v.application_id = o.application_id ORDER BY check_type)) AS checks_run,
+    t.is_fraud,
+    (SELECT json_group_array(fraud_type) FROM (SELECT fraud_type FROM truth_manipulation m
+       WHERE m.run_id = o.run_id AND m.application_id = o.application_id ORDER BY fraud_type)) AS fraud_types,
+    t.case_id, t.strategy_id, t.episode_no, t.attempt_no, t.sample_weight, t.customer_agent, t.customer_agent_version,
+    d.decided_by AS officer_agent_version,
+    o.result, o.winner, o.rounds, o.decisive_codes, o.loss_exposure_thb, o.verification_cost_thb,
+    o.eligible_on_truth, t.tactics
+  FROM truth_outcome o
+  JOIN run r ON r.run_id = o.run_id
+  JOIN obs_application a ON a.run_id = o.run_id AND a.application_id = o.application_id
+  JOIN truth_label t ON t.run_id = o.run_id AND t.application_id = o.application_id
+  JOIN obs_decision d ON d.run_id = o.run_id AND d.application_id = o.application_id AND d.is_final = 1;
+
+-- knowledge: วิธีที่ป้องกันสำเร็จ (defence) และวิธีทุจริตที่ผ่าน (attack)
+CREATE VIEW IF NOT EXISTS kn_pattern AS
+  SELECT CASE result WHEN 'fraud_blocked' THEN 'defence' ELSE 'attack' END AS kind,
+    is_sample, collateral_type, fraud_types, decisive_codes,
+    COUNT(*) AS n, SUM(sample_weight) AS n_weighted,
+    SUM(loss_exposure_thb * sample_weight) AS loss_exposure_thb,
+    MIN(seq) AS first_seq, MAX(seq) AS last_seq
+  FROM v_round WHERE is_fraud = 1
+  GROUP BY 1, 2, 3, 4, 5;
+
+-- อัตราที่ทุจริตแต่ละแบบผ่านอนุมัติ (ถ่วงน้ำหนักการสุ่มเก็บแล้ว)
+CREATE VIEW IF NOT EXISTS kn_fraud_type_rate AS
+  SELECT r.is_sample, m.fraud_type, a.collateral_type, COUNT(*) AS n,
+    SUM(o.result = 'fraud_approved') AS n_approved,
+    ROUND(SUM((o.result = 'fraud_approved') * t.sample_weight) / SUM(t.sample_weight), 4) AS approve_rate
+  FROM truth_manipulation m
+  JOIN truth_label t USING (run_id, application_id)
+  JOIN truth_outcome o USING (run_id, application_id)
+  JOIN obs_application a USING (run_id, application_id)
+  JOIN run r USING (run_id)
+  GROUP BY 1, 2, 3;

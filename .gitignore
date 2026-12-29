@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# ผลรันขนาดใหญ่ สร้างใหม่ได้จากโค้ด
+*.db
+*.db-wal
+*.db-shm
+risk_flat*.csv
+simulation/runs/
+monitoring/sample_run/

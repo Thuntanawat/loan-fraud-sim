@@ -1,0 +1,30 @@
+[
+ {
+  "customer": "inventive",
+  "officer": "rewarded",
+  "environment": "loansim-v2",
+  "seeds": 3,
+  "cases_each": 20000,
+  "customer_win_rate": 0.02499856353341003,
+  "customer_win_rate_min": 0.01948608137044968,
+  "customer_win_rate_max": 0.033798517226341036,
+  "false_reject_rate": 0.8352409277491303,
+  "false_reject_rate_min": 0.7765178360500827,
+  "false_reject_rate_max": 0.8782525662449272,
+  "false_alarm_rate": 0.7929323991506502,
+  "false_alarm_rate_min": 0.7349397590361446,
+  "false_alarm_rate_max": 0.8364764860348531,
+  "customer_points_per_attempt": 0.020656021922836627,
+  "customer_points_per_attempt_min": 0.0036994740905501905,
+  "customer_points_per_attempt_max": 0.05121986981571239,
+  "officer_points_per_100_cases": 44.191229444341495,
+  "officer_points_per_100_cases_min": 43.08307138572272,
+  "officer_points_per_100_cases_max": 44.84064693530656,
+  "illicit_thb_per_attempt": 1031.2043507069789,
+  "illicit_thb_per_attempt_min": 473.0660831509847,
+  "illicit_thb_per_attempt_max": 2053.91847133758,
+  "check_cost_thb_per_case": 500.7793625939673,
+  "check_cost_thb_per_case_min": 420.91663334666134,
+  "check_cost_thb_per_case_max": 609.0341931613677
+ }
+]

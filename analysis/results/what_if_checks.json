@@ -1,0 +1,74 @@
+[
+ {
+  "arm": "ตรวจตัวตน นายจ้าง รายได้ ทุกใบ",
+  "seed": 100,
+  "fraud_approved": 0.15608313480653907,
+  "false_alarm": 0.07510036228336434,
+  "illicit_thb_per_attempt": 6502.469237668161,
+  "check_cost_thb_per_case": 1033.269976416037
+ },
+ {
+  "arm": "ตรวจตัวตนทุกใบ",
+  "seed": 100,
+  "fraud_approved": 0.1545355557416869,
+  "false_alarm": 0.07532066737390299,
+  "illicit_thb_per_attempt": 9202.174305432667,
+  "check_cost_thb_per_case": 893.8547206782101
+ },
+ {
+  "arm": "เดิม",
+  "seed": 100,
+  "fraud_approved": 0.16267060125414975,
+  "false_alarm": 0.08257367908664484,
+  "illicit_thb_per_attempt": 13689.09642739001,
+  "check_cost_thb_per_case": 745.2578968412635
+ },
+ {
+  "arm": "ตรวจตัวตน นายจ้าง รายได้ ทุกใบ",
+  "seed": 101,
+  "fraud_approved": 0.15336700336700337,
+  "false_alarm": 0.08301813597129279,
+  "illicit_thb_per_attempt": 4788.685565154788,
+  "check_cost_thb_per_case": 1041.223714719757
+ },
+ {
+  "arm": "ตรวจตัวตนทุกใบ",
+  "seed": 101,
+  "fraud_approved": 0.16621960716448905,
+  "false_alarm": 0.07584641573671269,
+  "illicit_thb_per_attempt": 8949.674986816664,
+  "check_cost_thb_per_case": 894.3903414088111
+ },
+ {
+  "arm": "เดิม",
+  "seed": 101,
+  "fraud_approved": 0.16676267281105991,
+  "false_alarm": 0.07846923549547968,
+  "illicit_thb_per_attempt": 12453.487590072058,
+  "check_cost_thb_per_case": 790.3276820344676
+ },
+ {
+  "arm": "ตรวจตัวตน นายจ้าง รายได้ ทุกใบ",
+  "seed": 102,
+  "fraud_approved": 0.1631669535283993,
+  "false_alarm": 0.06778695528339504,
+  "illicit_thb_per_attempt": 9875.5896373057,
+  "check_cost_thb_per_case": 1028.038749150238
+ },
+ {
+  "arm": "ตรวจตัวตนทุกใบ",
+  "seed": 102,
+  "fraud_approved": 0.1653130730940529,
+  "false_alarm": 0.0781500707881076,
+  "illicit_thb_per_attempt": 10414.956173260573,
+  "check_cost_thb_per_case": 866.189448441247
+ },
+ {
+  "arm": "เดิม",
+  "seed": 102,
+  "fraud_approved": 0.15531638522917054,
+  "false_alarm": 0.07956502038966923,
+  "illicit_thb_per_attempt": 13270.398464303218,
+  "check_cost_thb_per_case": 745.3059265776213
+ }
+]

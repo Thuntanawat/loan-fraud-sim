@@ -1,0 +1,478 @@
+"""Write and query the knowledge DB. Records are dicts shaped as in DATA_FORMAT.md."""
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+SCHEMA_SQL = Path(__file__).with_name("schema.sql")
+SCHEMA_VERSION = 3  # PRAGMA user_version
+BKK = timezone(timedelta(hours=7))
+HIDDEN_PREFIXES = ("truth_", "kn_")
+# Keys that must never appear in a record the officer can see.
+TRUTH_KEYS = {
+    "is_fraud", "fraud_types", "manipulations", "intensity", "case_id", "strategy_id", "winner",
+    "loss_exposure_thb", "eligible_on_truth", "tactics", "customer_agent", "customer_agent_version", "episode_no", "attempt_no",
+}
+# Default share of finished cases stored in full when sampling is on. Successful frauds are always kept.
+DEFAULT_KEEP = {"fraud_approved": 1.0, "fraud_blocked": 0.2, "good_rejected": 0.2, "good_approved": 0.05}
+
+APPLICATION = {
+    "application_id": "application_id", "submitted_at": "submitted_at", "branch_id": "branch_id",
+    "officer_id": "officer_id", "channel": "channel",
+    "applicant.applicant_id": "applicant_id", "applicant.national_id": "national_id",
+    "applicant.age": "age", "applicant.province": "applicant_province",
+    "applicant.occupation": "occupation", "applicant.employer_name": "employer_name",
+    "applicant.months_in_job": "months_in_job",
+    "applicant.declared_monthly_income": "declared_monthly_income",
+    "applicant.declared_monthly_debt": "declared_monthly_debt",
+    "applicant.phone_hash": "phone_hash", "applicant.address_hash": "address_hash",
+    "collateral.collateral_id": "collateral_id", "collateral.type": "collateral_type",
+    "collateral.registration_no": "registration_no", "collateral.province": "collateral_province",
+    "collateral.declared_owner_national_id": "declared_owner_national_id",
+    "collateral.declared_lien": "declared_lien", "collateral.attributes": "collateral_attributes",
+    "collateral.appraisal.appraised_value": "appraised_value",
+    "collateral.appraisal.reference_value": "reference_value",
+    "collateral.appraisal.appraiser_id": "appraiser_id",
+    "collateral.appraisal.method": "appraisal_method",
+    "loan.purpose": "purpose", "loan.requested_amount": "requested_amount",
+    "loan.term_months": "term_months", "loan.annual_rate": "annual_rate",
+    "loan.upfront_fees": "upfront_fees", "loan.monthly_installment": "monthly_installment",
+}
+DOCUMENT = {
+    "document_id": "document_id", "doc_type": "doc_type", "issuer": "issuer",
+    "issued_date": "issued_date", "holder_national_id": "holder_national_id",
+    "scan.tamper_score": "tamper_score", "scan.legibility": "legibility", "fields": "fields_json",
+}
+VERIFICATION = {
+    "verification_id": "verification_id", "application_id": "application_id",
+    "check_type": "check_type", "round": "round", "completed_at": "completed_at",
+    "result": "result", "findings": "findings_json", "cost_thb": "cost_thb",
+}
+DECISION = {
+    "decision_id": "decision_id", "application_id": "application_id", "round": "round",
+    "decided_at": "decided_at", "decided_by": "decided_by", "outcome": "outcome",
+    "is_final": "is_final", "metrics.ltv": "ltv", "metrics.dsr": "dsr", "metrics.irr": "irr",
+    "metrics.verified_monthly_income": "verified_monthly_income",
+    "metrics.total_monthly_debt": "total_monthly_debt",
+    "metrics.collateral_value_used": "collateral_value_used",
+    "requested_checks": "requested_checks", "approved_amount": "approved_amount",
+    "fraud_score": "fraud_score", "score_threshold": "score_threshold", "top_features": "top_features",
+    "requested_documents": "requested_documents",
+}
+REASON = {k: k for k in ("code", "effect", "message_th", "metric", "value", "threshold", "config_key")}
+TRUTH = {
+    "application_id": "application_id", "case_id": "case_id", "is_fraud": "is_fraud",
+    "source": "customer_agent", "agent_version": "customer_agent_version",
+    "strategy_id": "strategy_id", "episode_no": "episode_no", "attempt_no": "attempt_no",
+    "true_monthly_income": "true_monthly_income", "true_occupation": "true_occupation",
+    "true_monthly_debt": "true_monthly_debt", "true_collateral_value": "true_collateral_value",
+    "true_owner": "true_owner", "true_lien": "true_lien", "tactics": "tactics",
+}
+# Consumed elsewhere or constant, so not repeated in extra_json.
+HANDLED = {"schema_version", "documents", "reasons", "fraud_types", "manipulations"}
+
+
+class ConflictError(ValueError):
+    """The same id was written before with different content."""
+
+
+class LeakageError(ValueError):
+    """Hidden truth was found in a record the officer can see."""
+
+
+def now():
+    return datetime.now(BKK).isoformat(timespec="milliseconds")
+
+
+def dumps(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _cell(value):
+    if isinstance(value, bool):
+        return int(value)
+    return dumps(value) if isinstance(value, (dict, list)) else value
+
+
+def flatten(record, mapping):
+    """Map a nested record to columns; fields the schema does not know go to extra_json."""
+    row, extra = {column: None for column in mapping.values()}, {}
+
+    def walk(node, prefix):
+        for key, value in node.items():
+            path = prefix + key
+            if path in mapping:
+                row[mapping[path]] = _cell(value)
+            elif path in HANDLED:
+                continue
+            elif isinstance(value, dict) and any(p.startswith(path + ".") for p in mapping):
+                walk(value, path + ".")
+            else:
+                extra[path] = value
+
+    walk(record, "")
+    row["extra_json"] = dumps(extra) if extra else None
+    return row
+
+
+def assert_no_truth(record, where):
+    stack = [record]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            bad = [k for k in node if k in TRUTH_KEYS or k.startswith("true_")]
+            if bad:
+                raise LeakageError(f"{where}: hidden fields {sorted(bad)} in an officer-visible record")
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+
+
+def _statements(sql):
+    buffer = ""
+    for line in sql.splitlines(keepends=True):
+        buffer += line
+        if sqlite3.complete_statement(buffer):
+            yield buffer
+            buffer = ""
+
+
+def result_of(is_fraud, final_outcome):
+    if final_outcome not in ("approve", "reject"):
+        raise ValueError(f"final decision must be approve or reject, got {final_outcome!r}")
+    return ("fraud_" if is_fraud else "good_") + (
+        "approved" if final_outcome == "approve" else "blocked" if is_fraud else "rejected")
+
+
+WINNER = {"fraud_approved": "customer", "fraud_blocked": "officer",
+          "good_approved": "officer", "good_rejected": "none"}
+
+
+class KnowledgeDB:
+    def __init__(self, path):
+        self.path = str(path)
+        self.con = sqlite3.connect(self.path, timeout=30, isolation_level=None)
+        self.con.row_factory = sqlite3.Row
+        self.con.execute("PRAGMA foreign_keys = ON")
+        self.con.execute("PRAGMA journal_mode = WAL")  # readers do not block the writer
+        self.con.execute("PRAGMA synchronous = NORMAL")
+        self._apply_schema()
+
+    def _apply_schema(self):
+        """Create the schema, or add columns an older file lacks. Existing data is kept."""
+        def version():
+            return self.con.execute("PRAGMA user_version").fetchone()[0]
+
+        if version() == SCHEMA_VERSION:
+            return
+        sql = SCHEMA_SQL.read_text(encoding="utf-8")
+        with self.transaction():
+            if version() > SCHEMA_VERSION:
+                raise RuntimeError(f"{self.path} was written by a newer loankb")
+            have = {r[0] for r in self.con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            wanted = sqlite3.connect(":memory:")
+            wanted.executescript(sql)
+            for (table,) in wanted.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"):
+                if table not in have:
+                    continue
+                old = {r[1] for r in self.con.execute(f"PRAGMA table_info({table})")}
+                for _, column, kind, notnull, default, _ in wanted.execute(f"PRAGMA table_info({table})").fetchall():
+                    if column not in old:
+                        rule = (" NOT NULL" if notnull else "") + (f" DEFAULT {default}" if default is not None else "")
+                        self.con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}{rule}")
+            if "truth_label" in have:  # files before 0.3 kept tactics among the unknown fields
+                self.con.execute(
+                    "UPDATE truth_label SET tactics = json_extract(extra_json, '$.tactics'), "
+                    "extra_json = NULLIF(json_remove(extra_json, '$.tactics'), '{}') "
+                    "WHERE json_extract(extra_json, '$.tactics') IS NOT NULL")
+            for (view,) in self.con.execute("SELECT name FROM sqlite_master WHERE type = 'view'").fetchall():
+                self.con.execute(f"DROP VIEW {view}")
+            for statement in _statements(sql):  # executescript would commit the transaction
+                self.con.execute(statement)
+            self.con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    @classmethod
+    def open_reader(cls, path):
+        """Read-only connection for monitoring and analysis. Sees the hidden truth."""
+        db = cls.__new__(cls)
+        db.path = str(path)
+        db.con = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+        db.con.row_factory = sqlite3.Row
+        return db
+
+    @classmethod
+    def open_officer(cls, path):
+        """Read-only connection for the officer agent. Any read of hidden tables raises."""
+        db = cls.open_reader(path)
+
+        def guard(action, arg1, arg2, dbname, source):
+            if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_PRAGMA):
+                return sqlite3.SQLITE_DENY
+            if action == sqlite3.SQLITE_READ and arg1.startswith(HIDDEN_PREFIXES):
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        db.con.set_authorizer(guard)
+        return db
+
+    def close(self):
+        self.con.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def query(self, sql, params=()):
+        return [dict(r) for r in self.con.execute(sql, params)]
+
+    @contextmanager
+    def transaction(self):
+        if self.con.in_transaction:
+            yield
+            return
+        self.con.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            self.con.execute("ROLLBACK")
+            raise
+        self.con.execute("COMMIT")
+
+    def _insert(self, table, key, row, volatile=()):
+        """Insert once. Returns False if the same row is stored; raises if it differs."""
+        where = " AND ".join(f"{k} = ?" for k in key)
+        old = self.con.execute(f"SELECT * FROM {table} WHERE {where}", [row[k] for k in key]).fetchone()
+        if old is not None:
+            diff = [c for c, v in row.items() if c not in volatile and old[c] != v]
+            if diff:
+                raise ConflictError(f"{table} {[row[k] for k in key]} already stored with different {diff}")
+            return False
+        self.con.execute(
+            f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+        return True
+
+    # ---------- writing ----------
+    def start_run(self, run_id, is_sample, config=None, data_schema_version="0.1"):
+        with self.transaction():
+            self._insert("run", ["run_id"], {
+                "run_id": run_id, "is_sample": int(is_sample),
+                "data_schema_version": data_schema_version, "ingested_at": now()}, ["ingested_at"])
+            if config is not None:
+                # run.json gains its summary when a run ends, so the newest copy wins.
+                self.con.execute("INSERT INTO truth_run_config VALUES (?, ?) ON CONFLICT (run_id) "
+                                 "DO UPDATE SET config_json = excluded.config_json", (run_id, dumps(config)))
+
+    def add_application(self, run_id, rec):
+        assert_no_truth(rec, "application")
+        with self.transaction():
+            row = {"run_id": run_id, **flatten(rec, APPLICATION), "ingested_at": now()}
+            new = self._insert("obs_application", ["run_id", "application_id"], row, ["ingested_at"])
+            self._add_documents(run_id, rec["application_id"], rec.get("documents", []), 0)
+            return new
+
+    def _add_documents(self, run_id, application_id, documents, received_round):
+        return sum(self._insert("obs_document", ["run_id", "document_id"], {
+            "run_id": run_id, "application_id": application_id, **flatten(doc, DOCUMENT),
+            "received_round": received_round}) for doc in documents)
+
+    def add_documents(self, run_id, rec):
+        """Documents sent in after a request_info decision (documents_added.jsonl)."""
+        assert_no_truth(rec, "documents_added")
+        if rec["round"] < 1:
+            raise ValueError("documents_added round starts at 1")
+        with self.transaction():
+            return self._add_documents(run_id, rec["application_id"], rec["documents"], rec["round"]) > 0
+
+    def add_verification(self, run_id, rec):
+        assert_no_truth(rec, "verification")
+        with self.transaction():
+            return self._insert("obs_verification", ["run_id", "verification_id"],
+                                {"run_id": run_id, **flatten(rec, VERIFICATION)})
+
+    def add_decision(self, run_id, rec):
+        assert_no_truth(rec, "decision")
+        with self.transaction():
+            new = self._insert("obs_decision", ["run_id", "decision_id"],
+                               {"run_id": run_id, **flatten(rec, DECISION)})
+            for i, reason in enumerate(rec.get("reasons", [])):
+                self._insert("obs_decision_reason", ["run_id", "decision_id", "position"], {
+                    "run_id": run_id, "decision_id": rec["decision_id"], "position": i,
+                    "application_id": rec["application_id"], **flatten(reason, REASON)})
+            return new
+
+    def add_truth(self, run_id, rec, sample_weight=1.0):
+        kinds = {m["type"]: m.get("intensity") for m in rec.get("manipulations") or []}
+        for t in rec.get("fraud_types") or []:
+            kinds.setdefault(t, None)
+        if bool(kinds) != bool(rec["is_fraud"]):
+            raise ValueError(f"{rec['application_id']}: is_fraud disagrees with fraud_types")
+        with self.transaction():
+            new = self._insert("truth_label", ["run_id", "application_id"],
+                               {"run_id": run_id, **flatten(rec, TRUTH), "sample_weight": sample_weight})
+            for kind, intensity in kinds.items():
+                self._insert("truth_manipulation", ["run_id", "application_id", "fraud_type"], {
+                    "run_id": run_id, "application_id": rec["application_id"],
+                    "fraud_type": kind, "intensity": intensity})
+            return new
+
+    def finish_round(self, run_id, application_id, outcome=None):
+        """Score a decided round against the truth. A supplied outcome must agree with it."""
+        with self.transaction():
+            row = self.con.execute(
+                "SELECT t.is_fraud, d.outcome, d.round, d.decision_id, d.approved_amount "
+                "FROM truth_label t JOIN obs_decision d USING (run_id, application_id) "
+                "WHERE run_id = ? AND application_id = ? AND d.is_final = 1", (run_id, application_id)).fetchone()
+            if row is None:
+                raise ValueError(f"{application_id}: needs truth and a final decision first")
+            result = result_of(row["is_fraud"], row["outcome"])
+            outcome = outcome or {}
+            if outcome.get("result", result) != result:
+                raise ConflictError(f"{application_id}: outcome says {outcome['result']}, records say {result}")
+            codes = outcome.get("decisive_codes")
+            if codes is None:
+                codes = [r["code"] for r in self.con.execute(
+                    "SELECT code FROM obs_decision_reason WHERE run_id = ? AND decision_id = ? "
+                    "AND effect = 'reject' ORDER BY position", (run_id, row["decision_id"]))]
+            cost = outcome.get("verification_cost_thb")
+            if cost is None:
+                cost = self.con.execute(
+                    "SELECT COALESCE(SUM(cost_thb), 0) FROM obs_verification "
+                    "WHERE run_id = ? AND application_id = ?", (run_id, application_id)).fetchone()[0]
+            loss = outcome.get("loss_exposure_thb")
+            if loss is None:
+                loss = (row["approved_amount"] or 0) if result == "fraud_approved" else 0
+            known = {"application_id", "case_id", "is_fraud", "fraud_types", "final_outcome", "result", "winner",
+                     "rounds", "decisive_codes", "loss_exposure_thb", "verification_cost_thb",
+                     "eligible_on_truth", "schema_version"}
+            extra = {k: v for k, v in outcome.items() if k not in known}
+            return self._insert("truth_outcome", ["run_id", "application_id"], {
+                "run_id": run_id, "application_id": application_id, "result": result,
+                "winner": WINNER[result], "rounds": outcome.get("rounds", row["round"]),
+                "decisive_codes": dumps(sorted(codes)), "loss_exposure_thb": loss,
+                "verification_cost_thb": cost, "eligible_on_truth": _cell(outcome.get("eligible_on_truth")),
+                "extra_json": dumps(extra) if extra else None, "recorded_at": now()}, ["recorded_at"])
+
+    def record_round(self, run_id, application, verifications, decisions, truth, outcome=None, sample_weight=1.0,
+                     documents_added=()):
+        """Store one finished round, all or nothing. Safe to repeat."""
+        app_id = application["application_id"]
+        for rec in [*verifications, *decisions, *documents_added, truth, *([outcome] if outcome else [])]:
+            if rec["application_id"] != app_id:
+                raise ValueError(f"record for {rec['application_id']} in round {app_id}")
+        with self.transaction():
+            self.add_application(run_id, application)
+            for d in documents_added:
+                self.add_documents(run_id, d)
+            for v in verifications:
+                self.add_verification(run_id, v)
+            for d in decisions:
+                self.add_decision(run_id, d)
+            self.add_truth(run_id, truth, sample_weight)
+            return self.finish_round(run_id, app_id, outcome)
+
+    def record_batch(self, run_id, batch_id, cases, keep=None):
+        """Store many finished rounds in one transaction; a batch_id already stored is skipped.
+
+        cases: dicts with application, verifications, decisions, truth, optional outcome and documents_added.
+        keep: share of each result stored in full, e.g. DEFAULT_KEEP. None keeps everything.
+        Every case is counted in kn_rollup; kept cases carry sample_weight = 1 / share.
+        """
+        keep = keep or {}
+        with self.transaction():
+            if self.con.execute("SELECT 1 FROM kn_batch WHERE run_id = ? AND batch_id = ?",
+                                (run_id, batch_id)).fetchone():
+                return 0
+            kept = 0
+            for case in cases:
+                app, truth = case["application"], case["truth"]
+                final = [d for d in case["decisions"] if d["is_final"]]
+                if len(final) != 1:
+                    raise ValueError(f"{app['application_id']}: needs exactly one final decision")
+                result = result_of(truth["is_fraud"], final[0]["outcome"])
+                share = keep.get(result, 1.0)
+                if not 0 <= share <= 1:
+                    raise ValueError(f"keep[{result!r}] must be between 0 and 1")
+                digest = hashlib.sha256(f"{run_id}|{app['application_id']}".encode()).digest()
+                stored = int.from_bytes(digest[:8], "big") / 2**64 < share
+                if stored:
+                    self.record_round(run_id, app, case["verifications"], case["decisions"], truth,
+                                      case.get("outcome"), 1 / share, case.get("documents_added", ()))
+                    kept += 1
+                self.con.execute(
+                    "INSERT INTO kn_rollup VALUES (?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT DO UPDATE "
+                    "SET n = n + 1, n_kept = n_kept + excluded.n_kept",
+                    (run_id, final[0]["decided_at"][:10], app["collateral"]["type"],
+                     dumps(sorted(set(truth.get("fraud_types") or []))), final[0]["decided_by"], result, int(stored)))
+            self.con.execute("INSERT INTO kn_batch VALUES (?, ?, ?, ?)", (run_id, batch_id, len(cases), now()))
+            return kept
+
+    def add_lesson(self, run_id, application_id, side, author, text):
+        with self.transaction():
+            return self.con.execute(
+                "INSERT OR IGNORE INTO kn_lesson (run_id, application_id, side, author, lesson_text, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)", (run_id, application_id, side, author, text, now())).rowcount == 1
+
+    def import_run(self, run_dir, is_sample):
+        """Load runs/<run_id>/ JSONL files. Safe to repeat while the run is still writing."""
+        run_dir = Path(run_dir).resolve()
+        config = run_dir / "run.json"
+        run_id = run_dir.name
+
+        def read(name):
+            path = run_dir / name
+            if not path.exists():
+                return
+            with path.open(encoding="utf-8") as f:
+                for line in f:
+                    if line.endswith("\n") and line.strip():  # a line without newline is still being written
+                        yield json.loads(line)
+
+        added, waiting = 0, 0
+        # Read dependants first, so every record read here has its parent on disk by the time we read that.
+        outcomes = {o["application_id"]: o for o in read("truth/outcomes.jsonl")}
+        decisions = list(read("officer/decisions.jsonl"))
+        verifications = list(read("officer/verifications.jsonl"))
+        documents = list(read("officer/documents_added.jsonl"))
+        truths = list(read("truth/ground_truth.jsonl"))
+        with self.transaction():
+            self.start_run(run_id, is_sample, json.loads(config.read_text(encoding="utf-8")) if config.exists() else None)
+            known = set()
+            for rec in read("officer/applications.jsonl"):
+                self.add_application(run_id, rec)
+                known.add(rec["application_id"])
+            final, labelled = [], set()
+            for records, add in ((documents, self.add_documents), (verifications, self.add_verification), (decisions, self.add_decision),
+                                 (truths, self.add_truth)):
+                for rec in records:
+                    if rec["application_id"] not in known:
+                        waiting += 1
+                        continue
+                    add(run_id, rec)
+                    if add == self.add_decision and rec["is_final"]:
+                        final.append(rec["application_id"])
+                    if add == self.add_truth:
+                        labelled.add(rec["application_id"])
+            done = [a for a in final if a in labelled and a in outcomes]
+            for app_id in done:
+                added += self.finish_round(run_id, app_id, outcomes[app_id])
+        return {"run_id": run_id, "applications": len(known), "new_finished_rounds": added,
+                "unfinished": len(known) - len(done), "records_without_application": waiting}
+
+    def snapshot(self, target):
+        """Write a compact, consistent copy, safe while others are writing."""
+        target = Path(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / "snapshot.db"
+            self.con.execute("VACUUM INTO ?", (str(local),))
+            part = target.with_name(target.name + ".part")
+            shutil.copyfile(local, part)
+            os.replace(part, target)

@@ -1,0 +1,92 @@
+"""หลังอนุมัติ: ผ่อนรายเดือน ผิดนัด ยึดหลักประกัน ใช้เฉลยของผู้กู้และเศรษฐกิจในเดือนนั้น"""
+import random
+from datetime import datetime, timedelta
+
+from .codes import VEHICLE_TYPES
+
+MONTH = timedelta(days=30)
+
+
+def simulate(app, truth, plan, economy, cfg, seed):
+    """คืน (performance, hidden): performance เจ้าหน้าที่เห็นได้เมื่อถึง known_at, hidden คือเจตนาและกำไรขาดทุน
+
+    ผลขึ้นกับ seed และ application_id เท่านั้น เรียกซ้ำหรือสลับลำดับได้ผลเดิม
+    """
+    c, e = cfg["repayment"], cfg["economy"]
+    rng = random.Random(f"{seed}-{app['application_id']}-repay")
+    loan, start = app["loan"], datetime.fromisoformat(app["submitted_at"])
+    occupation, ctype = truth["true_occupation"], app["collateral"]["type"]
+    vehicle = ctype in VEHICLE_TYPES
+
+    # ตั้งใจทิ้งหนี้หรือไม่ และจ่ายก่อนทิ้งกี่งวด
+    leaves_after = None
+    if "strategic_default" in plan:
+        leaves_after = 1 + round(c["strategic_extra_months"] * (1 - plan["strategic_default"]))
+    elif plan and rng.random() < max(c["walk_away"].get(t, 0) for t in plan):
+        leaves_after = rng.randint(1, 3)
+
+    first = economy.at(start)
+    income0 = truth["true_monthly_income"] / economy.income_factor(occupation, first)
+    expense0 = truth["true_monthly_expenses"] / first["cost"]
+    savings = rng.expovariate(1 / c["savings_months_mean"]) * truth["true_monthly_income"]
+    shock_left = 0
+    balance, rate, pay = loan["requested_amount"], loan["annual_rate"] / 12, loan["monthly_installment"]
+    months = min(loan["term_months"], c["horizon_months"])
+    statuses, collected, missed, reason = "", 0, 0, None
+    for m in range(1, months + 1):
+        t = economy.at(start + m * MONTH)
+        if shock_left:
+            shock_left -= 1
+        elif rng.random() < c["shock_hazard"]["normal"] + c["shock_hazard"]["recession"] * t["recession"]:
+            shock_left = c["shock_months"]
+        income = income0 * economy.income_factor(occupation, t) * (1 - e["income_shock_loss"] if shock_left else 1)
+        aid = min(2, app["applicant"]["household_size"]) * t["aid_per_adult"]
+        before_loan = income + aid - truth["true_monthly_debt"] - expense0 * t["cost"]
+        slack = expense0 * t["cost"] * c["expense_cut_max"]      # ส่วนที่รัดเข็มขัดได้
+        if leaves_after is not None and m > leaves_after:
+            paid = False
+            reason = "strategic"
+        else:
+            paid = before_loan + slack + savings >= pay
+            if not paid:
+                reason = "hardship"
+        balance *= 1 + rate
+        if paid:
+            savings = max(0, savings + before_loan - pay + (slack if before_loan < pay else 0))
+            balance, collected, missed = max(0, balance - pay), collected + pay, 0
+        else:
+            savings = max(0, savings + before_loan)
+            missed += 1
+        statuses += "P" if paid else "M"
+        if missed == c["default_after_missed"]:
+            break
+    defaulted = missed == c["default_after_missed"]
+
+    recovered = seized = 0
+    if defaulted and truth["true_owner"] and not truth["true_lien"]:
+        gone = reason == "strategic" and vehicle and rng.random() < c["vehicle_hidden_rate"]
+        if not gone:
+            sale = truth["true_collateral_value"] * (1 - c["sale_cost"]["vehicle" if vehicle else "property"])
+            sale *= economy.collateral_factor(vehicle, t) / economy.collateral_factor(vehicle, first)
+            if vehicle:
+                sale *= 1 - c["yearly_wear"] * len(statuses) / 12
+            if "double_pledge" in plan:
+                sale *= c["double_pledge_share"]
+            recovered = round(min(balance, sale))
+            seized = truth["true_collateral_value"]
+    # ใบที่ยังผ่อนอยู่เมื่อครบช่วงสังเกต นับเงินต้นคงเหลือเต็มจำนวน
+    end_value = recovered if defaulted else round(balance)
+    performance = {
+        "application_id": app["application_id"], "statuses": statuses, "months_paid": statuses.count("P"),
+        "defaulted": defaulted, "default_month": len(statuses) if defaulted else None,
+        "outstanding_thb": round(balance), "recovered_thb": recovered,
+        "known_at": (start + len(statuses) * MONTH).isoformat(timespec="seconds"),
+    }
+    hidden = {
+        "default_type": reason if defaulted else None,
+        "credit_loss_thb": round(balance) - recovered if defaulted else 0,
+        # เงินที่ผู้กู้ได้สุทธิเมื่อผิดนัด หักมูลค่าหลักประกันที่ถูกยึด; ผ่อนปกติ = 0
+        "kept_thb": round(loan["requested_amount"] - loan["upfront_fees"] - collected - seized) if defaulted else 0,
+        "profit_thb": round(collected + end_value - (loan["requested_amount"] - loan["upfront_fees"])),
+    }
+    return performance, hidden

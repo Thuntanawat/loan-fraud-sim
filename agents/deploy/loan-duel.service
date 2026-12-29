@@ -1,0 +1,22 @@
+# /etc/systemd/system/loan-duel.service
+[Unit]
+Description=loan-sim duel (synthetic data only)
+After=local-fs.target
+
+[Service]
+User=loansim
+WorkingDirectory=/opt/loan-sim/agents
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m duel serve --state /var/lib/loan-sim/run-001 --config /etc/loan-duel.json
+# Restarts after a crash or a reboot. After `duel stop` it stays stopped.
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+MemoryMax=1G
+CPUQuota=100%
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/loan-sim
+
+[Install]
+WantedBy=multi-user.target

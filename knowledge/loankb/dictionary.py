@@ -1,0 +1,190 @@
+"""Thai data dictionary. `python -m loankb.dictionary DATA_DICTIONARY.md` writes the document."""
+import sqlite3
+import sys
+
+from .db import SCHEMA_SQL
+from .export import CHECKS, DOC_TYPES, FRAUD_TYPES
+
+CHECK_TH = dict(zip(CHECKS, (
+    "ตรวจเครดิตบูโร", "ค้นใบสมัครซ้ำภายในบริษัท", "ตรวจทะเบียนกรรมสิทธิ์และภาระผูกพัน", "ตรวจยืนยันตัวตน",
+    "โทรยืนยันกับนายจ้าง", "ตรวจสอบรายได้จากแหล่งอื่น", "ประเมินราคาครั้งที่ 2", "ลงพื้นที่ดูหลักประกัน")))
+DOC_TH = dict(zip(DOC_TYPES, (
+    "บัตรประชาชน", "ทะเบียนบ้าน", "สลิปเงินเดือน", "รายการเดินบัญชี", "หนังสือรับรองรายได้", "ทะเบียนพาณิชย์",
+    "เล่มทะเบียนรถ", "โฉนดหรือเอกสารสิทธิ์", "รูปถ่ายหลักประกัน")))
+FRAUD_TH = dict(zip(FRAUD_TYPES, (
+    "แจ้งรายได้สูงเกินจริง", "แจ้งอาชีพหรือนายจ้างเท็จ", "ปลอมหรือแก้ไขเอกสาร", "ราคาประเมินสูงเกินจริง",
+    "ปิดบังสภาพหลักประกัน", "ใช้หลักประกันเดียวยื่นหลายสาขา", "ไม่ใช่เจ้าของหรือปิดบังภาระผูกพัน",
+    "ใช้ตัวตนผู้อื่น", "กู้แทนผู้อื่น", "ปิดบังหนี้เดิม",
+    "คนเดียวยื่นหลักประกันคนละชิ้นหลายสาขาโดยไม่แจ้ง", "ผู้ประเมินร่วมมือดันราคา", "นายจ้างร่วมมือออกเอกสารและยืนยันให้",
+    "สร้างประวัติรายได้ล่วงหน้า")))
+
+# Columns that mean the same in every table.
+COMMON = {
+    "run_id": "รหัสการรัน", "application_id": "รหัสใบสมัคร (ไม่ซ้ำภายในการรันเดียวกัน)",
+    "ingested_at": "เวลาจริงที่บันทึกลงฐานข้อมูล", "recorded_at": "เวลาจริงที่บันทึกลงฐานข้อมูล",
+    "extra_json": "field ที่ schema ยังไม่รู้จัก เก็บไว้ไม่ให้หาย (JSON)",
+}
+TABLES = {
+    "run": ("การรัน 1 ครั้ง", {
+        "is_sample": "1 = ข้อมูลตัวอย่างที่แต่งขึ้น, 0 = ผลจากระบบจำลอง",
+        "data_schema_version": "เวอร์ชันของ DATA_FORMAT.md"}),
+    "obs_application": ("ใบสมัคร 1 ใบ ตามที่ลูกค้าแจ้ง ยังไม่ได้พิสูจน์ว่าจริง", {
+        "submitted_at": "เวลายื่นในโลกจำลอง", "branch_id": "สาขาที่ยื่น", "officer_id": "รหัสเจ้าหน้าที่ผู้รับเรื่อง",
+        "channel": "ช่องทางที่ยื่น", "applicant_id": "รหัสผู้กู้", "national_id": "เลขบัตรประชาชนจำลอง (SYN-)",
+        "age": "อายุ (ปี)", "applicant_province": "จังหวัดของผู้กู้", "occupation": "อาชีพที่แจ้ง",
+        "employer_name": "นายจ้างที่แจ้ง", "months_in_job": "อายุงานที่แจ้ง (เดือน)",
+        "declared_monthly_income": "รายได้ต่อเดือนที่แจ้ง (บาท)", "declared_monthly_debt": "ภาระหนี้ต่อเดือนที่แจ้ง (บาท)",
+        "phone_hash": "รหัสแทนเบอร์โทร ใช้หาคนใช้เบอร์ซ้ำ", "address_hash": "รหัสแทนที่อยู่ ใช้หาที่อยู่ซ้ำ",
+        "collateral_id": "รหัสหลักประกัน", "collateral_type": "ประเภทหลักประกัน (7 ประเภท)",
+        "registration_no": "เลขทะเบียนหรือเลขโฉนดจำลอง", "collateral_province": "จังหวัดของหลักประกัน",
+        "declared_owner_national_id": "เลขบัตรของเจ้าของตามที่แจ้ง", "declared_lien": "แจ้งว่าติดภาระผูกพันหรือไม่ (1/0)",
+        "collateral_attributes": "ลักษณะหลักประกัน เช่น ปี เลขไมล์ เนื้อที่ (JSON)",
+        "appraised_value": "ราคาประเมินของสาขา (บาท)", "reference_value": "ราคากลางจำลองตามข้อมูลที่แจ้ง (บาท)",
+        "appraiser_id": "รหัสผู้ประเมิน", "appraisal_method": "วิธีประเมิน", "purpose": "วัตถุประสงค์การกู้",
+        "requested_amount": "วงเงินที่ขอ (บาท)", "term_months": "จำนวนงวด (เดือน)",
+        "annual_rate": "ดอกเบี้ยต่อปี (0.22 = 22%)", "upfront_fees": "ค่าธรรมเนียมแรกเข้า (บาท)",
+        "monthly_installment": "ค่างวดต่อเดือน (บาท)"}),
+    "obs_document": ("เอกสาร 1 ฉบับในใบสมัคร", {
+        "document_id": "รหัสเอกสาร", "doc_type": "ชนิดเอกสาร", "issuer": "ผู้ออกเอกสาร", "issued_date": "วันที่ออก",
+        "holder_national_id": "เลขบัตรที่ปรากฏบนเอกสาร",
+        "tamper_score": "คะแนนสงสัยว่าถูกแก้ไข 0 ถึง 1 (มีความคลาดเคลื่อน ไม่ใช่เฉลย)",
+        "legibility": "ความชัดของเอกสาร 0 ถึง 1",
+        "received_round": "0 = มากับใบสมัคร, n = ส่งเพิ่มหลังคำตัดสินรอบ n", "fields_json": "ข้อมูลที่อ่านได้จากเอกสาร (JSON)"}),
+    "obs_verification": ("ผลตรวจ 1 รายการ", {
+        "verification_id": "รหัสผลตรวจ", "check_type": "ชนิดการตรวจ", "round": "รอบพิจารณาที่สั่งตรวจ",
+        "completed_at": "เวลาที่ผลออกในโลกจำลอง", "result": "pass, fail หรือ inconclusive (ผิดพลาดได้)",
+        "findings_json": "สิ่งที่พบ (JSON)", "cost_thb": "ค่าใช้จ่ายในการตรวจ (บาท)"}),
+    "obs_decision": ("คำตัดสิน 1 รอบ", {
+        "decision_id": "รหัสคำตัดสิน", "round": "รอบพิจารณา เริ่มที่ 1", "decided_at": "เวลาตัดสินในโลกจำลอง",
+        "decided_by": "ชื่อและเวอร์ชันของ agent เจ้าหน้าที่", "outcome": "approve, reject หรือ request_info",
+        "is_final": "1 = คำตัดสินสุดท้าย", "ltv": "วงเงินขอ ÷ มูลค่าหลักประกันที่ใช้",
+        "dsr": "ภาระหนี้รวมค่างวดใหม่ ÷ รายได้", "irr": "ผลตอบแทนต่อปีของบริษัท รวมค่าธรรมเนียม",
+        "verified_monthly_income": "รายได้ที่เจ้าหน้าที่ใช้คำนวณ (บาท) ไม่ใช่รายได้จริง",
+        "total_monthly_debt": "ภาระหนี้รวมต่อเดือนที่ใช้คำนวณ (บาท)",
+        "collateral_value_used": "มูลค่าหลักประกันที่ใช้คำนวณ (บาท)",
+        "requested_checks": "รายการตรวจที่ขอเพิ่ม (JSON)", "requested_documents": "เอกสารที่ขอเพิ่ม (JSON)", "approved_amount": "วงเงินที่อนุมัติ (บาท) ว่างถ้าไม่อนุมัติ",
+        "fraud_score": "คะแนนทุจริตที่ agent เจ้าหน้าที่ให้ (ถ้ามี)", "score_threshold": "เส้นตัดคะแนนที่ใช้ตอนนั้น",
+        "top_features": "ปัจจัยที่มีผลต่อคะแนนมากที่สุด (JSON)"}),
+    "obs_decision_reason": ("เหตุผล 1 ข้อของคำตัดสิน", {
+        "decision_id": "รหัสคำตัดสิน", "position": "ลำดับเหตุผล เริ่มที่ 0", "code": "รหัสเหตุผล ใช้เป็น node ใน graph ได้",
+        "effect": "pass, request_info หรือ reject", "message_th": "คำอธิบายภาษาไทย", "metric": "ค่าที่ใช้ตัดสิน",
+        "value": "ค่าที่วัดได้", "threshold": "เกณฑ์", "config_key": "ตำแหน่งของเกณฑ์ใน config"}),
+    "truth_run_config": ("config ของการรัน", {"config_json": "เนื้อหา run.json เช่น seed และค่าที่ตั้ง (JSON)"}),
+    "truth_label": ("เฉลยของใบสมัคร 1 ใบ", {
+        "case_id": "รวมใบสมัครในแผนเดียวกัน เช่น ยื่น 2 สาขา", "is_fraud": "1 = ทุจริตจริง",
+        "customer_agent": "ผู้สร้างใบสมัคร: generator หรือชื่อ agent ลูกค้า",
+        "customer_agent_version": "เวอร์ชัน agent ลูกค้า", "strategy_id": "รหัสกลยุทธ์ที่ agent ลูกค้าใช้",
+        "episode_no": "ลำดับแคมเปญของ agent ลูกค้า", "attempt_no": "ความพยายามครั้งที่เท่าไรในแคมเปญ",
+        "sample_weight": "1 แถวนี้แทนกี่รอบจริง (1 = เก็บทุกรอบ)",
+        "true_monthly_income": "รายได้จริง (บาท)", "true_occupation": "อาชีพจริง", "true_monthly_debt": "หนี้จริงต่อเดือน (บาท)",
+        "true_collateral_value": "มูลค่าหลักประกันจริง (บาท)", "true_owner": "1 = เป็นเจ้าของจริง",
+        "true_lien": "1 = ติดภาระผูกพันจริง",
+        "tactics": "วิธีหลบการตรวจของฝั่งลูกค้า เช่น เว้นช่วงยื่น เลือกช่องทาง (JSON)"}),
+    "truth_manipulation": ("วิธีทุจริต 1 แบบในใบสมัคร", {
+        "fraud_type": "ชนิดการทุจริต", "intensity": "ความแรงของการบิดเบือน 0 ถึง 1"}),
+    "truth_outcome": ("ผลของรอบที่จบแล้ว", {
+        "seq": "ลำดับรอบที่จบ เพิ่มขึ้นเสมอ", "result": "fraud_approved, fraud_blocked, good_approved หรือ good_rejected",
+        "winner": "customer, officer หรือ none", "rounds": "จำนวนรอบพิจารณา",
+        "decisive_codes": "รหัสเหตุผลที่ชี้ขาด (JSON)", "loss_exposure_thb": "วงเงินที่เสี่ยงเสียหาย (บาท)",
+        "eligible_on_truth": "1 = ถ้าแจ้งความจริงทั้งหมดจะผ่านเกณฑ์ปกติ",
+        "verification_cost_thb": "ค่าตรวจรวม (บาท)"}),
+    "kn_lesson": ("บทเรียนที่เขียนหลังจบรอบ", {
+        "lesson_id": "รหัสบทเรียน", "side": "บทเรียนของฝั่ง officer หรือ customer", "author": "ผู้เขียน",
+        "lesson_text": "เนื้อหาบทเรียน", "created_at": "เวลาจริงที่เขียน"}),
+    "kn_rollup": ("จำนวนรอบทั้งหมด รวมรอบที่ไม่ได้เก็บรายละเอียด นับเฉพาะที่ส่งผ่าน record_batch", {
+        "day": "วันที่ตัดสินในโลกจำลอง", "collateral_type": "ประเภทหลักประกัน", "fraud_types": "ชุดวิธีทุจริต (JSON)",
+        "officer_agent_version": "เวอร์ชัน agent เจ้าหน้าที่", "result": "ผลของรอบ", "n": "จำนวนรอบทั้งหมด",
+        "n_kept": "จำนวนรอบที่เก็บรายละเอียดไว้"}),
+    "kn_batch": ("ชุดที่บันทึกแล้ว ใช้กันการบันทึกซ้ำ", {"batch_id": "รหัสชุด", "n_cases": "จำนวนรอบในชุด"}),
+}
+
+FLAT = {
+    "id_run": "รหัสการรัน", "id_application": "รหัสใบสมัคร", "id_seq": "ลำดับรอบที่จบ",
+    "id_is_sample": "1 = ข้อมูลตัวอย่าง", "id_submitted_at": "เวลายื่นในโลกจำลอง",
+    "id_split_group": "กลุ่มที่ต้องอยู่ฝั่งเดียวกันเมื่อแบ่ง train/test (ใบสมัครจากแผนเดียวกัน)",
+    "id_applicant": "รหัสผู้กู้ คนเดิมที่กลับมายื่นอาจใช้รหัสเดิม", "id_collateral": "รหัสหลักประกัน ชิ้นเดิมอาจอยู่ในหลายใบ",
+    "id_appraiser": "รหัสผู้ประเมิน", "id_officer": "รหัสเจ้าหน้าที่",
+    "w_sample": "น้ำหนักของแถว ใช้เป็น sample weight ตอนฝึกและคิดอัตรา",
+    "x_app_collateral_type": "ประเภทหลักประกัน", "x_app_branch": "สาขา", "x_app_channel": "ช่องทาง",
+    "x_app_occupation": "อาชีพที่แจ้ง", "x_app_age": "อายุ (ปี)", "x_app_months_in_job": "อายุงานที่แจ้ง (เดือน)",
+    "x_app_purpose": "วัตถุประสงค์การกู้", "x_app_declared_income": "รายได้ที่แจ้ง (บาท/เดือน)",
+    "x_app_declared_debt": "หนี้ที่แจ้ง (บาท/เดือน)", "x_app_requested_amount": "วงเงินที่ขอ (บาท)",
+    "x_app_term_months": "จำนวนงวด", "x_app_annual_rate": "ดอกเบี้ยต่อปี", "x_app_monthly_installment": "ค่างวด (บาท)",
+    "x_app_ltv": "วงเงินขอ ÷ ค่าที่ต่ำกว่าระหว่างราคาประเมินกับราคากลาง",
+    "x_app_dsr": "(หนี้ที่แจ้ง + ค่างวด) ÷ รายได้ที่แจ้ง",
+    "x_app_irr": "IRR รายเดือน × 12 คิดจากเงินที่จ่ายออกหลังหักค่าธรรมเนียม",
+    "x_app_appraised_to_reference": "ราคาประเมิน ÷ ราคากลาง (สูงกว่า 1 มาก = น่าสงสัย)",
+    "x_app_owner_differs": "1 = เจ้าของหลักประกันที่แจ้งไม่ใช่ผู้กู้", "x_app_declared_lien": "1 = แจ้งว่าติดภาระผูกพัน",
+    "x_app_collateral_other_province": "1 = หลักประกันอยู่คนละจังหวัดกับผู้กู้", "x_app_vehicle_age": "อายุรถ (ปี)",
+    "x_app_mileage_km": "เลขไมล์", "x_app_engine_hours": "ชั่วโมงเครื่องยนต์ (รถเกษตร)", "x_app_condition": "สภาพที่แจ้ง",
+    "x_app_area_sqwah": "เนื้อที่ (ตารางวา)", "x_app_usable_area_sqm": "พื้นที่ใช้สอย (ตร.ม.)",
+    "x_app_building_age": "อายุอาคาร (ปี)", "x_app_title_deed_type": "ชนิดเอกสารสิทธิ์",
+    "x_app_n_documents": "จำนวนเอกสาร", "x_app_max_tamper_score": "คะแนนสงสัยแก้ไขเอกสารสูงสุด",
+    "x_app_min_legibility": "ความชัดของเอกสารต่ำสุด", "x_app_doc_holder_mismatch": "จำนวนเอกสารที่ชื่อไม่ตรงกับผู้กู้",
+    "x_app_doc_income_to_declared": "รายได้ต่ำสุดบนเอกสาร ÷ รายได้ที่แจ้ง",
+    **{f"x_app_has_{t}": f"1 = มี{th}" for t, th in DOC_TH.items()},
+    **{f"x_ver_{c}": f"ผล{th}: pass, fail, inconclusive หรือ not_run" for c, th in CHECK_TH.items()},
+    "x_ver_bureau_debt": "หนี้ตามเครดิตบูโร (บาท/เดือน)",
+    "x_ver_bureau_debt_minus_declared": "หนี้ตามบูโร − หนี้ที่แจ้ง (บาท)", "x_ver_worst_overdue_days": "ค้างชำระนานสุด (วัน)",
+    "x_ver_n_duplicate_matches": "จำนวนใบสมัครซ้ำที่ค้นพบ ณ ตอนนั้น",
+    "x_ver_duplicate_on_collateral": "1 = พบใบอื่นใช้หลักประกันเดียวกัน",
+    "x_ver_duplicate_on_person": "1 = พบใบอื่นของคนเดียวกัน", "x_ver_duplicate_on_contact": "1 = พบใบอื่นใช้เบอร์หรือที่อยู่เดียวกัน",
+    "x_ver_n_documents_added": "จำนวนเอกสารที่ส่งเพิ่มหลังถูกขอ",
+    "x_ver_max_tamper_score": "คะแนนสงสัยแก้ไขเอกสารสูงสุด รวมเอกสารที่ส่งเพิ่ม",
+    "x_ver_declared_to_estimated_income": "รายได้ที่แจ้ง ÷ รายได้ที่ตรวจได้",
+    "x_ver_appraised_to_second": "ราคาประเมินแรก ÷ ราคาประเมินครั้งที่ 2",
+    "x_ver_ltv": "LTV ที่เจ้าหน้าที่ใช้ตัดสินรอบสุดท้าย", "x_ver_dsr": "DSR ที่เจ้าหน้าที่ใช้ตัดสินรอบสุดท้าย",
+    "x_ver_irr": "IRR ที่เจ้าหน้าที่ใช้ตัดสินรอบสุดท้าย",
+    "d_outcome": "คำตัดสินสุดท้าย", "d_rounds": "จำนวนรอบพิจารณา", "d_officer_agent": "เวอร์ชัน agent เจ้าหน้าที่",
+    "d_fraud_score": "คะแนนที่ agent เจ้าหน้าที่ให้", "d_approved_amount": "วงเงินที่อนุมัติ (บาท)",
+    "d_decided_at": "เวลาตัดสินรอบสุดท้าย",
+    "y_is_fraud": "**ป้ายหลักที่แนะนำ** 1 = ทุจริตจริง", "y_result": "ผลของรอบ (4 แบบ)",
+    "y_fraud_approved": "1 = ทุจริตและผ่านอนุมัติ", "y_eligible_on_truth": "1 = ถ้าแจ้งความจริงทั้งหมดจะผ่านเกณฑ์ปกติ ใช้แยกการปฏิเสธผิดคน", "y_loss_exposure_thb": "วงเงินที่เสี่ยงเสียหาย (บาท)",
+    "y_strategy_id": "กลยุทธ์ของ agent ลูกค้า", "y_customer_agent": "ผู้สร้างใบสมัคร",
+    "y_customer_agent_version": "เวอร์ชัน agent ลูกค้า", "y_tactics": "วิธีหลบการตรวจของฝั่งลูกค้า (JSON)",
+    **{f"y_type_{t}": f"1 = {th}" for t, th in FRAUD_TH.items()},
+}
+
+INTRO = """# พจนานุกรมข้อมูล knowledge
+
+ข้อมูลทั้งหมดเป็นข้อมูลสังเคราะห์ เงินเป็นบาท อัตราส่วนเป็นทศนิยม (0.70 = 70%) เวลาในโลกจำลองเป็น +07:00
+ไฟล์นี้สร้างจาก `loankb/dictionary.py` ให้แก้ที่นั่นแล้วรัน `python -m loankb.dictionary DATA_DICTIONARY.md`
+
+## ตารางแบนสำหรับ risk score
+
+1 แถวต่อ 1 ใบสมัครที่ตัดสินจบแล้ว
+
+| ขึ้นต้น | ใช้อย่างไร |
+|---|---|
+| `x_app_` | feature ที่รู้ตั้งแต่ยื่นใบสมัคร |
+| `x_ver_` | feature ที่รู้หลังตรวจสอบ ก่อนตัดสินรอบสุดท้าย |
+| `d_` | คำตัดสินของเจ้าหน้าที่ **ไม่ควรใช้เป็น feature** เพราะโมเดลจะเลียนแบบเจ้าหน้าที่แทนที่จะหาทุจริต |
+| `y_` | เฉลย ใช้เป็นป้ายเท่านั้น **ห้ามใช้เป็น feature** |
+| `id_` | กุญแจ เวลา และกลุ่ม ไม่ใช่ feature |
+| `w_` | น้ำหนักของแถว |
+
+ข้อควรระวัง
+- แบ่ง train/test ตาม `id_split_group` และควรให้ test เป็นช่วงเวลาหลัง train เพราะ agent ทั้งสองปรับตัวตลอด
+- คนเดิมหรือหลักประกันเดิมอาจอยู่ในหลายแผน (profile v2) ถ้าต้องการแยกให้ขาด ให้กันแถวใน test ที่ `id_applicant` หรือ `id_collateral` ซ้ำกับ train ออก
+- `not_run` บอกว่าเจ้าหน้าที่ไม่ได้สั่งตรวจ จึงสะท้อนนโยบายของเจ้าหน้าที่ด้วย ไม่ใช่แค่ความเสี่ยงของลูกค้า
+- `good_rejected` รวมคนสุจริตที่ไม่ผ่านเกณฑ์ปกติ เป็นการปฏิเสธผิดคนเมื่อ `y_eligible_on_truth` = 1
+- สัดส่วนทุจริตมาจากการตั้งค่าระบบจำลอง คะแนนที่ได้จึงใช้เป็นความน่าจะเป็นจริงในตลาดไม่ได้
+"""
+
+
+def build():
+    con = sqlite3.connect(":memory:")
+    con.executescript(SCHEMA_SQL.read_text(encoding="utf-8"))
+    out = [INTRO, "| คอลัมน์ | ความหมาย |\n|---|---|"]
+    out += [f"| `{c}` | {th} |" for c, th in FLAT.items()]
+    out.append("\n## ตารางในฐานข้อมูล\n\n`obs_` คือสิ่งที่รู้ตอนตัดสินใจ `truth_` คือเฉลยซ่อน `kn_` คือความรู้ที่สรุปหลังจบรอบ")
+    for name, (about, columns) in TABLES.items():
+        out.append(f"\n### `{name}`\n\n{about}\n\n| คอลัมน์ | ชนิด | ความหมาย |\n|---|---|---|")
+        for _, column, kind, *_ in con.execute(f"PRAGMA table_info({name})"):
+            out.append(f"| `{column}` | {kind} | {columns.get(column) or COMMON[column]} |")
+    return "\n".join(out) + "\n"
+
+
+if __name__ == "__main__":
+    with open(sys.argv[1], "w", encoding="utf-8") as f:
+        f.write(build())

@@ -1,0 +1,347 @@
+import copy
+import datetime
+import json
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from duel import config
+from duel.budget import Budget
+from duel.customer import LearningCustomer, RandomCustomer
+from duel.engine import Duel
+from duel.env import make_env
+from duel.inventor import InventiveCustomer, signature
+from duel import exam, trees
+from duel.officer import LearningOfficer, RuleOfficer
+from duel.preventive import PreventiveOfficer
+from duel.rewarded import RewardedOfficer
+from duel.rules import RuleMakingOfficer, fires
+from duel.runner import Runner
+
+HAVE_SIM = os.path.isdir(os.path.join(ROOT, "..", "simulation", "loansim"))
+ENVS = ["standin"] + ["loansim"] * HAVE_SIM
+
+
+def cfg(**over):
+    c = copy.deepcopy(config.DEFAULTS)
+    c.update(environment="standin", record_to="jsonl", window_cases=200, checkpoint_every=200)
+    c["limits"].update(max_cases_per_second=0)
+    c["officer"]["max_false_alarm_rate"] = .05     # the bounds below were set for 5%
+    for k, v in over.items():
+        (c["limits"] if k in c["limits"] else c)[k] = v
+    return c
+
+
+def play(d, n):
+    while d.cases < n:
+        d.step()
+    return d
+
+
+class SpyOfficer(PreventiveOfficer):
+    def choose_checks(self, app, *a):
+        assert "is_fraud" not in json.dumps(app) and "true_" not in json.dumps(app) and "manipulations" not in json.dumps(app)
+        return super().choose_checks(app, *a)
+
+    def decide(self, app, vers, a):
+        text = json.dumps([app, vers, a])
+        assert "is_fraud" not in text and "true_" not in text and "strategy" not in text and "tactics" not in text and "CASE-" not in text
+        return super().decide(app, vers, a)
+
+
+class PaidCustomer(InventiveCustomer):
+    max_cost_per_case_usd = 0.01
+    pending = 0.0
+
+    def propose(self, rng):
+        self.pending += .01
+        return super().propose(rng)
+
+    def take_cost(self):
+        c, self.pending = self.pending, 0.0
+        return c
+
+
+class TestDuel(unittest.TestCase):
+    def test_officer_never_sees_truth(self):
+        for env in ENVS:
+            c = cfg(environment=env)
+            play(Duel(c, officer=SpyOfficer(c["officer"])), 1500)
+
+    def test_every_attempt_is_fraud_and_customer_retries_until_approved(self):
+        d = Duel(cfg(honest_share=0.0))
+        for _ in range(300):
+            before = d.campaign, d.attempt
+            wins = d.window["wins"]
+            d.step()
+            if d.window["wins"] > wins or d.window["cases"] == 0:
+                continue
+            self.assertEqual(d.campaign, before[0])
+            self.assertEqual(d.attempt, before[1] + 1)
+
+    def test_save_and_restore_is_exact(self):
+        for env in ENVS:
+            with self.subTest(env):
+                a = play(Duel(cfg(environment=env)), 900)
+                b = Duel(cfg(environment=env))
+                b.restore(json.loads(json.dumps(a.dump())))
+                play(a, 2500), play(b, 2500)
+                self.assertEqual(json.dumps(a.dump()), json.dumps(b.dump()))
+
+    def test_learning_beats_fixed_opponents_standin(self):
+        self.learning_beats_fixed("standin")
+
+    @unittest.skipUnless(HAVE_SIM, "simulation not found")
+    def test_learning_beats_fixed_opponents_loansim(self):
+        self.learning_beats_fixed("loansim")
+
+    def learning_beats_fixed(self, env):
+        def fraud_rate(cust, off):
+            c = cfg(seed=5, environment=env, world="v1")
+            d = play(Duel(c, customer=cust(c["customer"]), officer=off(c["officer"])), 16000)
+            r = d.rows[-30:]
+            return sum(x["fraud_approved"] for x in r) / sum(x["fraud"] for x in r), \
+                sum(x["false_alarm"] for x in r) / sum(x["honest_eligible"] for x in r)
+        rand_rule, _ = fraud_rate(RandomCustomer, RuleOfficer)
+        learn_rule, _ = fraud_rate(LearningCustomer, RuleOfficer)
+        learn_learn, wrong = fraud_rate(LearningCustomer, LearningOfficer)
+        self.assertGreater(learn_rule, rand_rule + .1)
+        self.assertLess(learn_learn, learn_rule - .1)
+        self.assertLess(wrong, .07)
+
+    def test_rules_prove_themselves_before_use_and_are_kept_under_the_limit(self):
+        c = cfg(environment=ENVS[-1], seed=3)
+        d = play(Duel(c), 12000)
+        o = d.officer
+        events = {}
+        for e in o.log:
+            events.setdefault(e["rule"], []).append(e)
+        self.assertTrue(any(e["event"] == "active" for e in o.log))
+        for es in events.values():
+            self.assertEqual(es[0]["event"], "trial")
+            if len(es) > 1 and es[1]["event"] == "active":
+                self.assertGreater(es[1]["at_audit"], es[0]["at_audit"])
+                self.assertGreater(es[1]["fraud"], es[1]["honest"] * .6)
+        r = d.rows[-30:]
+        self.assertLess(sum(x["false_alarm"] for x in r) / sum(x["honest_eligible"] for x in r), .07)
+
+    def test_rule_on_trial_changes_no_decision(self):
+        c = cfg()
+        a, b = Duel(c), Duel(c)
+        rule = {"id": "R-0000", "if": [["bias", ">=", .5]], "state": "trial", "born": 0, "n": 0, "fraud": 0, "honest": 0, "saved": 0,
+                "lost": 0, "watched": 0, "watched_honest": 0, "trial": None}
+        self.assertTrue(fires(rule, {"bias": 1.0}))
+        b.officer.rules.append(dict(rule))
+        play(a, 250), play(b, 250)
+        self.assertEqual(a.window, b.window)
+        b.officer.rules[0]["state"] = "active"
+        n = b.window["fraud_approved"], b.window_no
+        for _ in range(60):
+            b.step()
+        self.assertEqual((b.window["fraud_approved"], b.window_no), n)
+
+    def test_customer_tries_many_combinations_with_valid_plans(self):
+        d = Duel(cfg(environment=ENVS[-1]))
+        import random
+        seen = set()
+        for i in range(1500):
+            plan = d.customer.propose(random.Random(i))
+            self.assertTrue(plan["manipulations"])
+            self.assertTrue(all(0 < m["intensity"] <= 1 and m["type"] in d.env.fraud_types for m in plan["manipulations"]))
+            seen.add(signature(plan))
+            d.customer.learn(plan, i % 3 == 0, .5, [{"code": "FRAUD_SCORE_HIGH"}])
+        self.assertGreater(len(seen), 300)
+        self.assertGreater(d.customer.first_wins, 100)
+
+    def test_rewards_are_paid_for_the_right_things(self):
+        c = cfg()
+        o = RewardedOfficer(c["officer"])
+        memo = {"f": {"bias": 1.0}, "s": .9, "rule": False, "hit": [], "alone": False, "amount": 1, "after": 1, "ids": [], "steps": [], "spent": 0}
+        def paid(refused, fraud, rule=False):
+            before = sum(o.earned.values())
+            o.learn(dict(memo, no=refused, rule=rule), fraud, not fraud, 1)
+            return round(sum(o.earned.values()) - before, 6)
+        self.assertEqual(paid(True, True), 1)           # fraud refused
+        self.assertEqual(paid(False, True), 0)          # fraud got through
+        self.assertEqual(paid(True, False), -.5)        # honest applicant refused as a suspect
+        self.assertEqual(paid(True, False, rule=True), 0)   # refused by an ordinary lending rule
+        self.assertEqual(paid(False, False), 0)
+        u = InventiveCustomer(c["customer"])
+        plan = {"collateral_type": "car", "manipulations": [{"type": "double_pledge", "intensity": .5}], "tactics": {}, "way": "invent"}
+        u.learn(plan, True, 1.5, [])
+        self.assertAlmostEqual(u.points, 1.8)           # approved, half of the money illicit, new combination
+        u.learn(plan, False, 0, [])
+        self.assertEqual(u.points, -.05)
+
+    def test_officer_learns_the_check_that_earns(self):
+        """Refusals follow only when one check was made: reward alone must teach the officer to prefer it."""
+        o = RewardedOfficer(cfg()["officer"])
+        import random
+        rng = random.Random(1)
+        x = {"one": 1.0}
+        for _ in range(4000):
+            picks = [k for k in ("field_visit", "identity_check") if rng.random() < .5]
+            o.learn({"f": {"bias": 1.0}, "s": .5, "rule": False, "hit": [], "alone": False, "amount": 1, "after": 1, "ids": [], "spent": 0,
+                     "no": "field_visit" in picks, "steps": [(x, {"field_visit": .5, "identity_check": .5}, picks)]}, True, False, 1)
+        self.assertGreater(o.lean_to["field_visit"]["one"], abs(o.lean_to["identity_check"].get("one", 0)) + 1)
+
+    def test_known_customer_is_no_longer_a_suspect(self):
+        o = PreventiveOfficer(cfg()["officer"])
+        env = make_env(ENVS[-1], 1)
+        import random
+        rng = random.Random(1)
+        case = env.honest(rng)[0]
+        vers = [env.check(case, k, 1, rng) for k in env.mandatory]
+        def look(audit):
+            o.file = {"APP-old": {"sent": case.app["submitted_at"], "closed": case.app["submitted_at"], "score": .1, "refused": False, "audit": audit}}
+            for v in vers:
+                if v["check_type"] == "internal_duplicate_search":
+                    v.update(result="fail", findings={"matches": ["APP-old"], "matched_on": {"APP-old": ["person", "contact"]}})
+            return o.feats(case.app, vers, env.assess(case.app, vers))
+        self.assertIn("known_customer", look(False))
+        self.assertFalse([k for k in look(False) if k.startswith("again") or "DUPLICATE" in k or "internal_duplicate" in k])
+        for audit in (None, True):
+            self.assertIn("again", look(audit))
+            self.assertNotIn("known_customer", look(audit))
+        self.assertEqual(look(True)["again_was_fraud"], 1)
+        o.file = {}
+        case.app["applicant"]["national_id"] += "x"
+        self.assertEqual(o.feats(case.app, vers, env.assess(case.app, vers))["again_not_on_file"], 1)
+
+    def test_trees_learn_what_a_line_cannot(self):
+        import random
+        rng = random.Random(2)
+        rows = [{"a": rng.random(), "b": rng.random()} for _ in range(2000)]
+        ys = [float((r["a"] > .5) != (r["b"] > .5)) for r in rows]
+        forest = trees.fit(rows, ys, [1.0] * 2000, [0.0] * 2000, 1, trees=40, depth=3)
+        self.assertEqual(forest, trees.fit(rows, ys, [1.0] * 2000, [0.0] * 2000, 1, trees=40, depth=3))
+        right = 0
+        for _ in range(500):
+            r = {"a": rng.random(), "b": rng.random()}
+            right += (trees.total(forest, r) > 0) == ((r["a"] > .5) != (r["b"] > .5))
+        self.assertGreater(right, 450)
+
+    def test_exam_changes_nothing_and_repeats(self):
+        c = cfg(environment=ENVS[-1], exam_every=0, exam_cases=400)
+        d = play(Duel(c), 1500)
+        before = json.dumps(d.dump())
+        first = exam.sit(c, d.officer)
+        self.assertEqual(first, exam.sit(c, d.officer))
+        self.assertEqual(before, json.dumps(d.dump()))
+        # Another officer, one that asks for other checks, meets the same number of frauds and honest people.
+        other = exam.sit(c, RewardedOfficer(c["officer"]))
+        self.assertEqual(first["exam_fraud"], other["exam_fraud"])
+
+    def test_identity_is_checked_on_every_case(self):
+        d = Duel(cfg(environment=ENVS[-1]))
+        for _ in range(100):
+            d.step()
+        self.assertGreaterEqual(d.window["checks"]["identity_check"], d.window["cases"])
+
+    def test_budget_never_passed(self):
+        clock = [datetime.datetime(2027, 1, 1)]
+        b = Budget(.05, .08, now=lambda: clock[0])
+        n = 0
+        while b.check(.01) == "ok":
+            b.add(.01)
+            n += 1
+        self.assertEqual((n, b.check(.01)), (5, "wait"))
+        clock[0] = datetime.datetime(2027, 1, 2)
+        while b.check(.01) == "ok":
+            b.add(.01)
+        self.assertEqual(b.check(.01), "stop")
+        self.assertLessEqual(b.spent, .08 + 1e-9)
+
+    def test_paid_agent_stops_at_limit_and_default_allows_no_spending(self):
+        for total, day in ((0.0, 0.0), (.5, 10.0)):
+            with tempfile.TemporaryDirectory() as t:
+                c = cfg(max_cost_usd_total=total, max_cost_usd_per_day=day)
+                r = Runner(t, c, lambda c, e: Duel(c, e, customer=PaidCustomer(c["customer"])))
+                self.assertEqual(r.run(), "stopped_cost_limit")
+                self.assertLessEqual(r.budget.spent, total)
+                r.lock.close()
+
+    def test_unknown_config_key_is_refused(self):
+        with self.assertRaises(ValueError):
+            config.merge(config.DEFAULTS, {"limits": {"max_cost": 1}})
+
+
+class TestProcess(unittest.TestCase):
+    def cli(self, *a):
+        return subprocess.run([sys.executable, "-m", "duel", *a], cwd=ROOT, capture_output=True, text=True, timeout=60)
+
+    def status(self, state):
+        return json.loads(self.cli("status", "--state", state).stdout)
+
+    def wait(self, state, cases):
+        end = time.time() + 30
+        while time.time() < end:
+            if os.path.exists(os.path.join(state, "status.json")) and self.status(state)["cases"] >= cases:
+                return
+            time.sleep(.1)
+        self.fail("no progress")
+
+    def test_kill_restart_stop_jsonl(self):
+        self.interrupted_equals_clean("jsonl", "standin")
+
+    def test_kill_restart_stop_knowledge(self):
+        if not os.path.isdir(os.path.join(ROOT, "..", "knowledge", "loankb")):
+            self.skipTest("knowledge database code not found")
+        self.interrupted_equals_clean("knowledge", ENVS[-1])
+
+    def interrupted_equals_clean(self, record_to, env):
+        """kill -9 twice, restart, and compare with a run that was never interrupted."""
+        with tempfile.TemporaryDirectory() as t:
+            c = {"environment": env, "record_to": record_to, "record_share": .3, "window_cases": 200, "checkpoint_every": 200,
+                 "limits": {"max_cases_per_second": 700, "max_cases": 6000}}
+            conf = os.path.join(t, "c.json")
+            with open(conf, "w") as f:
+                json.dump(c, f)
+            broken, clean = os.path.join(t, "broken", "run"), os.path.join(t, "clean", "run")   # same name = same run_id
+            for target in (1000, 2500):
+                self.assertIn("started", self.cli("start", "--state", broken, "--config", conf).stdout)
+                self.wait(broken, target)
+                self.assertNotEqual(self.cli("start", "--state", broken, "--config", conf).returncode, 0)  # only one at a time
+                os.kill(self.status(broken)["pid"], signal.SIGKILL)
+                time.sleep(.2)
+                self.assertIn("not_running", self.status(broken)["state"])
+            self.cli("start", "--state", broken, "--config", conf)
+            self.wait(broken, 3500)
+            self.cli("stop", "--state", broken)
+            end = time.time() + 10
+            while self.status(broken)["state"] != "stopped" and time.time() < end:
+                time.sleep(.1)
+            self.assertEqual(self.status(broken)["state"], "stopped")
+            self.assertIn("stopped by the owner", self.cli("serve", "--state", broken, "--config", conf).stdout)
+            with open(conf, "w") as f:
+                json.dump(dict(c, limits={"max_cases_per_second": 0, "max_cases": 6000}), f)
+            self.cli("start", "--foreground", "--state", broken, "--config", conf)
+            self.cli("start", "--foreground", "--state", clean, "--config", conf)
+            read = lambda d, f: [{k: v for k, v in json.loads(x).items() if k != "at"} for x in open(os.path.join(d, f), encoding="utf-8")]
+            self.assertEqual(read(broken, "metrics.jsonl"), read(clean, "metrics.jsonl"))
+            self.assertGreater(len(read(clean, "metrics.jsonl")), 25)
+            if record_to == "knowledge":
+                def rows(d):
+                    con = sqlite3.connect(os.path.join(d, "knowledge.db"))
+                    con.execute("UPDATE obs_application SET run_id = run_id")   # the file is healthy and writable
+                    q = lambda s: con.execute(s).fetchall()
+                    out = (q("SELECT result, SUM(n), SUM(n_kept) FROM kn_rollup GROUP BY 1 ORDER BY 1"),
+                           q("SELECT application_id FROM obs_application ORDER BY 1"))
+                    con.close()
+                    return out
+                self.assertEqual(rows(broken), rows(clean))
+                self.assertGreaterEqual(sum(r[1] for r in rows(clean)[0]), 6000)
+                return
+            for f in ("officer/applications.jsonl", "officer/decisions.jsonl", "truth/ground_truth.jsonl"):
+                self.assertEqual(read(broken, f), read(clean, f), f)
+
+
+if __name__ == "__main__":
+    unittest.main()

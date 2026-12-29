@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="th" data-mode="demo">
+<head>
+<meta charset="utf-8">
+<title>จอเฝ้าดูเกมทุจริตสินเชื่อ</title>
+<meta name="claude:search" content="Thai-language live monitoring dashboard for a synthetic lending simulation where a fraud agent plays against a loan officer agent. Shows rounds played, win rates over time, results by collateral type, recent cases and an explorable network graph of factors, fraud strategies and outcomes. White page with one large node-link diagram in red and blue.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#141414,#efefec);--dim:light-dark(#5f5f5b,#a5a5a0);
+--plane:light-dark(#ecece9,#262624);--line:light-dark(#d8d8d4,#3b3b38);--cust:light-dark(#ec4647,#eb6263);--off:light-dark(#257de0,#338ced);
+--hon:light-dark(#00b894,#00a888);--grey:light-dark(#8b8b86,#85857f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk","Noto Sans Thai","Leelawadee UI",Thonburi,Loma,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1272px;margin:auto;padding:0 16px}
+h1{font-size:clamp(26px,3.4vw,40px);line-height:1.3;font-weight:500;margin:20px 0 4px;text-wrap:balance}
+h2{font-size:22px;line-height:1.4;font-weight:500;margin:0}
+p{margin:0}.dim{color:var(--dim);font-size:14px}
+#sample{background:#ffe600;color:#141414;padding:8px 0;font-size:15px}
+#warn{background:var(--ink);color:var(--bg);padding:8px 0;font-size:15px}
+[hidden]{display:none!important}
+.kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:16px 0;padding:14px 0;border-block:1px solid var(--line)}
+.kpi b{display:block;font-size:28px;line-height:1.25;font-weight:600}.kpi span{font-size:14px;display:block;line-height:1.4}
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin:0 0 16px}
+label{font-size:14px;color:var(--dim);display:grid;gap:4px}
+select,button{font:inherit;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px}
+button{cursor:pointer}button:hover{background:var(--plane)}
+:focus-visible{outline:2px solid var(--off);outline-offset:2px}
+.net{background:var(--plane);padding:24px 0}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;margin-top:12px}
+.stage{position:relative;background:var(--bg);overflow-x:auto}
+#g{display:block;width:100%;min-width:760px;touch-action:pan-x pan-y;cursor:grab}
+#g text{fill:var(--ink);font-size:14px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+#g .head{fill:var(--dim)}
+.node{cursor:pointer}.node:focus{outline:none}.node:focus-visible .m,.node.sel .m{stroke:var(--ink);stroke-width:3}
+.node.off,.edge.off{opacity:.12}.edge{fill:none;stroke-opacity:.62}.hit{fill:none;stroke:transparent;stroke-width:14}
+.zoom{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--dim)}.key i{display:inline-block;width:22px;height:4px;vertical-align:middle;margin-right:6px}
+#prog{padding-top:8px;padding-bottom:32px}#prog h3{margin:24px 0 0;font-size:1rem}#pgsum{max-width:640px;margin:8px 0 16px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.prow{display:grid;grid-template-columns:minmax(150px,28%) 1fr 150px;gap:16px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.dum{position:relative;height:14px}.dum u{position:absolute;top:6px;height:2px}.dum i{position:absolute;top:1px;width:12px;height:12px;margin-left:-6px;border-radius:50%;box-sizing:border-box}.dum .o{background:var(--bg);border:2px solid}
+.pv small{display:block;color:var(--dim)}.key i.ring{width:12px;height:12px;border-radius:50%;border:2px solid var(--dim);box-sizing:border-box}.key i.f{background:var(--dim)}
+@media(max-width:640px){.prow{grid-template-columns:1fr 120px}.dum{grid-row:2;grid-column:1/3;margin:0 6px}}
+#leak{padding-top:24px;padding-bottom:32px}.lh{display:flex;gap:16px;justify-content:space-between;align-items:end;flex-wrap:wrap}
+#pg{display:block;width:100%;min-width:760px}#pg text{fill:var(--ink);font-size:14px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}#pg .head{fill:var(--dim)}
+#pg .rib{fill:none;stroke:var(--cust);stroke-opacity:.5;cursor:pointer}#pg .rib.stop{stroke:var(--off)}#pg .rib.off{stroke-opacity:.1}#pg .rib.on{stroke-opacity:.85}
+#plist{list-style:none;margin:0;padding:0}#plist button{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 6px;line-height:1.5;font-size:15px}#plist button[aria-pressed=true]{background:var(--plane)}#plist small{display:block;font-size:13px;color:var(--dim)}
+#side h3{font-size:18px;font-weight:600;margin:0 0 4px;line-height:1.4}#side ul{list-style:none;margin:10px 0 0;padding:0}
+#side li{padding:10px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}#side li small{font-size:13px;color:var(--dim);display:block}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;padding:32px 0}
+svg.ln{display:block;width:100%;height:270px;margin-top:8px}svg.ln text{fill:var(--dim);font-size:13px}
+.row{display:grid;grid-template-columns:110px 1fr 56px;gap:10px;align-items:center;min-height:36px;font-size:15px}
+.trk{position:relative;height:16px;border-left:1px solid var(--grey)}.trk i{position:absolute;inset:0 auto 0 0;background:var(--cust);border-radius:0 4px 4px 0}
+.trk u{position:absolute;top:7px;height:2px;background:var(--ink)}.row b{font-weight:600;text-align:right}
+#money{padding:8px 0 16px;margin-bottom:16px;border-bottom:1px solid var(--line)}.mrow{margin-top:12px}.mrow p{font-size:16px}.mrow p b{font-size:22px;font-weight:600}
+.seg{display:flex;gap:2px;height:28px;margin-top:4px}.seg i{border-radius:4px;font-style:normal;font-size:14px;line-height:28px;padding:0 8px;color:#fff;overflow:visible;white-space:nowrap}.seg.s{height:16px;margin:0}.seg.s i{padding:0;border-radius:0 4px 4px 0}.seg.s i:first-child:not(:last-child){border-radius:0}
+#rtab button{border:0;padding:4px 0;min-height:0;text-align:left;background:none;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px;line-height:1.5}#rtab button[aria-pressed=true]{background:var(--plane);font-weight:600}#rtab td{font-size:15px}#rtab td:first-child{white-space:nowrap}#rtab td:nth-child(2){width:50%}#rold li{margin:6px 0;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}th{text-align:left;font-weight:500;color:var(--dim)}
+th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}.res{white-space:nowrap}.res i{display:inline-block;width:10px;height:10px;margin-right:6px}
+details{margin:12px 0}summary{cursor:pointer;min-height:32px;font-size:15px}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;font-size:14px;line-height:1.5;border-radius:4px;max-width:320px}
+footer{background:var(--plane);padding:24px 0 48px;margin-top:32px}footer li{margin:4px 0}footer ul{padding-left:20px;margin:8px 0;max-width:80ch}
+@media(max-width:940px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){#rtab td:nth-child(n){width:auto;white-space:normal}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0;display:grid;grid-template-columns:7em 1fr;text-align:left}.stack td::before{content:attr(data-l);color:var(--dim)}}
+</style>
+</head>
+<body>
+<div id="sample" hidden><div class="w"><b>ข้อมูลตัวอย่าง</b> <span id="sampletext"></span></div></div>
+<div id="warn" role="alert" hidden><div class="w"></div></div>
+<header class="w">
+<h1 id="title">กำลังโหลดข้อมูล</h1>
+<p class="dim" id="status">รอข้อมูลรอบแรก</p>
+<p class="dim" id="wnote" hidden>ฐานข้อมูลสุ่มเก็บบางรอบ ร้อยละและ φ จึงเป็นค่าประมาณที่ถ่วงน้ำหนักแล้ว ส่วน “รอบล่าสุด” นับเฉพาะรอบที่เก็บไว้</p>
+<div class="kpi" id="kpi"></div>
+<section id="money"><h2>วงเงินที่อนุมัติ เทียบกับวงเงินที่ทุจริตผ่าน</h2>
+<div class="key"><span><i style="background:var(--cust)"></i>อนุมัติให้เคสทุจริต</span><span><i style="background:var(--grey)"></i>อนุมัติให้เคสสุจริต</span></div>
+<div id="mbars"></div></section>
+<div class="bar">
+<label>ช่วงข้อมูล<select id="win"><option value="500">500 รอบล่าสุด</option><option value="2000" selected>2,000 รอบล่าสุด</option><option value="0">ทั้งหมดที่โหลดไว้</option></select></label>
+<label>หลักประกัน<select id="col"><option value="">ทุกประเภท</option></select></label>
+<label>ตัวอย่างขั้นต่ำต่อกลุ่ม<select id="min"><option>20</option><option selected>30</option><option>50</option><option>100</option></select></label>
+<label>แสดงเส้นที่ φ ตั้งแต่<select id="phi"><option value="0.05">0.05</option><option value="0.1" selected>0.10</option><option value="0.2">0.20</option><option value="0.3">0.30</option></select></label>
+<button id="pause" aria-pressed="false">พักหน้าจอ</button>
+</div>
+</header>
+<section class="w" id="leak"><div class="lh"><div><h2 id="phead">เส้นทางของเคสทุจริต</h2><p class="dim" id="pnote"></p></div>
+<div class="lh"><label>แสดง<select id="side2"><option value="both">หลุดและถูกหยุด</option><option value="slip">เฉพาะที่หลุด</option><option value="stop">เฉพาะที่ถูกหยุด</option></select></label><label>เรียงตาม<select id="by"><option value="n">จำนวนเคส</option><option value="amt">วงเงิน</option></select></label></div></div>
+<div class="cols"><div class="stage"><svg id="pg" height="560" role="img" aria-label="แผนภาพเส้นทางทุจริตที่หลุดและที่ถูกหยุด รายละเอียดอยู่ในรายการข้างกัน"></svg></div><ol id="plist"></ol></div></section>
+<section class="w" id="prog" hidden><h2>เจ้าหน้าที่ป้องกันได้ดีขึ้นแค่ไหน</h2>
+<p class="dim">ส่วนนี้นับทุกเคสตั้งแต่เริ่ม ไม่ขึ้นกับตัวกรองช่วงรอบและหลักประกัน</p>
+<div id="exam"><h3>ผลสอบ: ทุจริตที่กันได้ในข้อสอบชุดเดิม</h3><p class="dim">ใช้ใบสมัครชุดเดิมทุกครั้งและวัดที่ระดับสงสัยคนสุจริตผิด 8% เท่ากัน จึงแยกฝีมือเจ้าหน้าที่ออกจากการปรับตัวของลูกค้า ค่ายิ่งสูงยิ่งดี แกนตั้งไม่ได้เริ่มที่ 0</p><div class="key" id="exkey"></div><svg id="ex" class="ln" tabindex="0" role="img" aria-label="กราฟเส้นผลสอบ ดูค่าในตารางด้านล่าง"></svg>
+<details><summary>ดูเป็นตาราง</summary><div class="scroll"><table id="extab"></table></div></details></div>
+<div id="pgline"><h3>ผลในการแข่งจริงกับลูกค้าที่ปรับตัวไปด้วย</h3><p class="dim">แบ่งเป็น 3 ช่วงเท่า ๆ กัน ค่ายิ่งต่ำยิ่งดี</p><div class="scroll"><table id="pgsum"></table></div><svg id="pl" class="ln" tabindex="0" role="img" aria-label="กราฟเส้นอัตราหลุดและอัตราสงสัยผิด ค่ารายช่วงอยู่ในตารางด้านบน"></svg></div>
+<div id="pgtypes"><div class="lh"><div><h3>อัตราหลุดของแต่ละวิธี ช่วงต้นเทียบช่วงท้าย</h3><p class="dim" id="pgnote"></p></div><label>ดูตาม<select id="pby"><option value="types">ทีละวิธี</option><option value="sets">ชุดวิธีที่ใช้ร่วมกัน</option></select></label></div>
+<div class="key"><span><i class="ring"></i>ช่วงต้น</span><span><i class="ring f"></i>ช่วงท้าย</span><span><i style="background:var(--off)"></i>หลุดน้อยลง</span><span><i style="background:var(--cust)"></i>หลุดมากขึ้น</span><span><i style="background:var(--grey)"></i>ยังไม่ต่างชัดเจน</span></div>
+<div id="pgrows"></div><details><summary>ดูเป็นตาราง</summary><div class="scroll"><table id="pgtab"></table></div></details></div></section>
+<section class="net"><div class="w">
+<h2>ปัจจัยที่สัมพันธ์กับการทุจริต</h2>
+<p class="dim" id="netnote"></p>
+<div class="cols"><div>
+<div class="stage"><svg id="g" height="620" role="group" aria-label="network graph ปัจจัย กลยุทธ์ และผลลัพธ์"></svg></div>
+<div class="zoom"><button id="zin" aria-label="ขยาย">+</button><button id="zout" aria-label="ย่อ">−</button><button id="zre">จัดตำแหน่งใหม่</button>
+<div class="key"><span><i style="background:var(--cust)"></i>ไปยังทุจริตผ่านอนุมัติ</span><span><i style="background:var(--off)"></i>ไปยังทุจริตถูกบล็อก</span><span><i style="background:var(--grey)"></i>ความสัมพันธ์อื่น</span><span>เส้นหนา = φ สูง</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3H26" stroke="var(--cust)" stroke-width="2" stroke-dasharray="5 4"/></svg> เส้นประ = แนวโน้มอ่อน ยังไม่ผ่านเกณฑ์</span></div></div>
+</div><aside id="side" aria-live="off"></aside></div>
+<details><summary>ดูเส้นทั้งหมดเป็นตาราง</summary><div class="scroll"><table id="etab"></table></div></details>
+</div></section>
+<main class="w">
+<section id="rules" hidden style="padding-top:32px"><h2>กฎที่ Agent เจ้าหน้าที่สร้างเอง</h2><p class="dim" id="rnote"></p>
+<table id="rtab" class="stack"></table><details><summary id="rdrop"></summary><ul id="rold"></ul></details></section>
+<section id="reward" hidden style="padding-top:32px"><h2>คะแนน reward ของทั้งสอง Agent</h2><p class="dim">คะแนนต่อ 1,000 ใบสมัคร นับทุกเคส ไม่ขึ้นกับตัวกรอง สองฝ่ายใช้กติกาให้คะแนนต่างกัน จึงดูแนวโน้มของแต่ละฝ่าย ไม่ใช่เทียบว่าใครคะแนนมากกว่า</p><div class="key" id="ptkey"></div><svg id="pt" class="ln" tabindex="0" role="img" aria-label="กราฟเส้นคะแนน reward ดูค่าในตารางด้านล่าง"></svg>
+<details><summary>ดูเป็นตาราง</summary><div class="scroll"><table id="pttab"></table></div></details></section>
+<div class="two">
+<section><h2>ผลแพ้ชนะตามเวลา</h2><p class="dim" id="wrnote"></p><div class="key" id="wrkey"></div><svg id="wr" class="ln" tabindex="0" role="img" aria-label="กราฟเส้นผลแพ้ชนะ ดูค่าในตารางด้านล่าง"></svg>
+<details><summary>ดูเป็นตาราง</summary><div class="scroll"><table id="wrtab"></table></div></details></section>
+<section><h2>ทุจริตผ่านอนุมัติ แยกตามหลักประกัน</h2><p class="dim">ร้อยละของเคสทุจริตในประเภทนั้น เส้นดำคือช่วงความเชื่อมั่น 95%</p><div id="cols" style="margin-top:12px"></div>
+<details><summary>ดูเป็นตาราง</summary><div class="scroll"><table id="coltab"></table></div></details></section>
+</div>
+<section style="padding-bottom:32px"><h2>วงเงินที่อนุมัติ แยกตามหลักประกัน</h2><p class="dim">ความยาวแท่งคือวงเงินรวมในช่วงที่เลือก ตัวเลขท้ายแท่งคือส่วนที่เป็นเคสทุจริต</p>
+<div class="key"><span><i style="background:var(--cust)"></i>ทุจริต</span><span><i style="background:var(--grey)"></i>สุจริต</span></div><div id="mcols" style="margin-top:12px"></div>
+<details><summary>ดูเป็นตาราง</summary><div class="scroll"><table id="mtab"></table></div></details></section>
+<section><h2 id="casehead">เคสล่าสุด</h2><p class="dim" id="casenote"></p><div class="scroll"><table id="cases" class="stack"></table></div></section>
+</main>
+<footer><div class="w"><h2>วิธีอ่านและข้อจำกัด</h2><ul>
+<li>1 รอบ คือใบสมัคร 1 ใบที่ตัดสินจบแล้ว ข้อมูลทั้งหมดเป็นข้อมูลสังเคราะห์</li>
+<li>φ (phi) วัดความสัมพันธ์ของสองสิ่งที่มีหรือไม่มี 0 คือไม่สัมพันธ์ 1 คือไปด้วยกันเสมอ กราฟแสดงเฉพาะความสัมพันธ์ทางบวก</li>
+<li>เส้นจะแสดงเมื่อครบทุกข้อ: กลุ่มที่มีปัจจัยมีรอบไม่น้อยกว่าค่าขั้นต่ำ ค่าคาดหวังทุกช่องอย่างน้อย 5, q น้อยกว่า 0.05 (chi-square ปรับการทดสอบหลายคู่แบบ Benjamini-Hochberg) และ φ ถึงค่าที่เลือก</li>
+<li>เส้นประสีแดงคือความสัมพันธ์ทางบวกกับ “ทุจริตผ่านอนุมัติ” ที่แรงสุดไม่เกิน 3 เส้นที่ยังไม่ผ่านเกณฑ์ข้างบน อาจเกิดจากความบังเอิญ</li>
+<li>เส้นทางที่หลุด นับชุดวิธีทุจริตที่ใช้ร่วมกันในเคสเดียว คู่กับสัญญาณทั้งหมดที่เจ้าหน้าที่พบในเคสนั้น เป็นการนับ ไม่ใช่การทดสอบทางสถิติ “รายได้ไม่ประจำ” และ “เพิ่งเริ่มงาน” ไม่นับเป็นสัญญาณ อัตราหลุดคิดจากทุกเคสที่ใช้วิธีชุดเดียวกัน และไม่แสดงเมื่อมีเคสน้อยกว่าค่าขั้นต่ำ</li>
+<li>เส้นไปยัง “ผ่านอนุมัติ” และ “ถูกบล็อก” คิดเฉพาะเคสทุจริต เส้นไปยัง “สุจริตถูกปฏิเสธ” คิดเฉพาะเคสสุจริต (ถ้าขึ้นว่า “ปฏิเสธผิดคน” คิดเฉพาะสุจริตที่ควรผ่าน) ปัจจัยจากผลตรวจคิดเฉพาะรอบที่ตรวจจริง</li>
+<li>ถ้าฐานข้อมูลสุ่มเก็บบางรอบ ทุกค่าจะถ่วงด้วย sample_weight และค่า q กับช่วงความเชื่อมั่นใช้ขนาดตัวอย่างที่มีผล (Kish) ซึ่งเป็นการประมาณ</li>
+<li>วงเงินที่ทุจริตผ่าน คือวงเงินอนุมัติเต็มจำนวนของเคสทุจริต ไม่ใช่ความเสียหายจริงหลังยึดหลักประกัน ถ้าฐานข้อมูลสุ่มเก็บ ± คือช่วงความคลาดเคลื่อน 95% จากการสุ่มเก็บ</li>
+<li>กฎของเจ้าหน้าที่: “กำลังทดลอง” ยังไม่มีผลต่อคำตัดสิน “ใช้จริง” คือปฏิเสธเคสได้ “สัญญาณเสริม” คือเคยใช้จริงแต่ไม่แม่นพอ จึงเหลือแค่เพิ่มคะแนนเสี่ยง ผลตอนทดลองนับจากเคสที่ตรวจย้อนหลังแล้ว ส่วนผลในช่วงที่เลือกเทียบกับเฉลย และเคสหนึ่งอาจถูกปฏิเสธด้วยเหตุผลอื่นพร้อมกัน</li>
+<li>ความก้าวหน้า: “หลุดน้อยลง” หรือ “หลุดมากขึ้น” ใช้เมื่อช่วงต้นกับช่วงท้ายต่างกันเกินความบังเอิญ (chi-square, Benjamini-Hochberg q &lt; 0.05) Agent ลูกค้าเปลี่ยนแผนไปด้วยตลอด อัตราที่ลดลงจึงเป็นผลของทั้งสองฝ่าย ไม่ใช่ของเจ้าหน้าที่ฝ่ายเดียว เคสหนึ่งใช้หลายวิธีได้จึงนับในทุกวิธีที่ใช้ เส้นสีเข้มตัดเคสที่ผิดเกณฑ์สินเชื่อทั่วไปออก จึงใกล้กับความสามารถในการจับทุจริตที่สุด</li>
+<li>สิ่งที่หยุดเคสมาจากรหัสเหตุผลที่บันทึกตอนปฏิเสธ เคสหนึ่งมีได้หลายเหตุผล ร้อยละจึงรวมกันเกิน 100 ได้ ส่วน “สิ่งที่เจ้าหน้าที่พบ” มาจากผลตรวจ ซึ่งบันทึกทั้งเคสที่ผ่านและไม่ผ่าน</li>
+<li>คะแนน reward: เจ้าหน้าที่ได้คะแนนเมื่อบล็อกทุจริต และถูกหักเมื่อสงสัยคนสุจริตผิดหรือใช้ค่าตรวจ ลูกค้าได้เมื่อทุจริตผ่านและตามเงินที่ได้เกินสิทธิ์ เมื่อมีทุจริตยื่นเข้ามามากขึ้น เจ้าหน้าที่ก็มีโอกาสได้คะแนนมากขึ้นด้วย</li>
+<li>เป็นความสัมพันธ์ ไม่ใช่สาเหตุ ผลตรวจที่ไม่ผ่านมักเป็นเหตุให้ปฏิเสธโดยตรง จึงสัมพันธ์กับ “ถูกบล็อก” อยู่แล้ว เคสที่ยื่นหลายสาขาไม่เป็นอิสระต่อกัน ค่า q จึงดูดีเกินจริงได้</li>
+<li>“สุจริตถูกปฏิเสธ” รวมคนที่ไม่ผ่านเกณฑ์ปกติ เช่น DSR เกิน จึงไม่ใช่ความผิดพลาดเสมอไป ส่วน “ปฏิเสธผิดคน” นับเฉพาะคนที่ควรผ่านตามความจริง และจะแสดงเมื่อข้อมูลระบุไว้</li>
+<li id="thr"></li>
+<li>หน้านี้แสดงเฉลยที่เจ้าหน้าที่ต้องไม่เห็น จึงห้ามให้ Agent เจ้าหน้าที่อ่าน API ของหน้านี้</li>
+</ul></div></footer>
+<div id="tip" hidden></div>
+<script src="stats.js"></script>
+<script src="app.js"></script>
+</body></html>

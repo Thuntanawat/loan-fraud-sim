@@ -1,0 +1,5 @@
+{
+  "environment": "loansim",
+  "record_to": "knowledge",
+  "limits": {"max_cases_per_second": 2, "max_disk_mb": 10240, "max_cost_usd_per_day": 0, "max_cost_usd_total": 0}
+}

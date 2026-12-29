@@ -1,0 +1,412 @@
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from loansim import BaselineOfficer, LoanSim, assess, fraud_types, load_config, process_application, run_batch
+from loansim.codes import CHECK_TYPES, COLLATERAL_TYPES, FRAUD_TYPES, FRAUD_TYPES_V2, FRAUD_TYPES_V3, MESSAGES
+from loansim.finance import installment, irr
+
+
+@pytest.fixture(scope="module", params=[None, "v2", "v2_1", "v3"])
+def batch(request):
+    data = run_batch(1500, 0.4, BaselineOfficer, load_config(profile=request.param), seed=3)
+    data["fraud_types"] = fraud_types(load_config(profile=request.param))
+    return data
+
+
+def shape(x):
+    """โครงสร้างของ record โดยไม่สนค่า"""
+    if isinstance(x, dict):
+        return {k: shape(v) for k, v in x.items()}
+    return "list" if isinstance(x, list) else "scalar"
+
+
+def test_finance_known_values():
+    assert installment(100_000, 0.12, 12) == pytest.approx(8884.88, abs=0.01)
+    assert irr(100_000, 8884.88, 12) == pytest.approx(0.12, abs=1e-4)
+    assert irr(98_000, 8884.88, 12) > 0.15          # ค่าธรรมเนียมทำให้ต้นทุนจริงสูงขึ้น
+    assert irr(100_000, 1000, 12) == 0.0
+
+
+def test_batch_covers_everything(batch):
+    assert {a["collateral"]["type"] for a in batch["applications"]} == set(COLLATERAL_TYPES)
+    assert {t for g in batch["ground_truth"] for t in g["fraud_types"]} == set(batch["fraud_types"])
+    assert {o["result"] for o in batch["outcomes"]} == {"fraud_approved", "fraud_blocked", "good_approved", "good_rejected"}
+    assert {d["outcome"] for d in batch["decisions"]} == {"approve", "reject", "request_info"}
+    finals = [d["application_id"] for d in batch["decisions"] if d["is_final"]]
+    assert sorted(finals) == sorted(a["application_id"] for a in batch["applications"])
+    assert all(d["reasons"] and r["code"] in MESSAGES for d in batch["decisions"] for r in d["reasons"])
+
+
+def test_officer_side_has_no_truth(batch):
+    text = json.dumps([batch[k] for k in ("applications", "documents_added", "verifications", "decisions", "repayments")])
+    for word in ("is_fraud", "fraud_types", "manipulations", "strategy_id", "case_id", "true_", "CASE-", "tactics", "default_type", "would_default", *FRAUD_TYPES, *FRAUD_TYPES_V2, *FRAUD_TYPES_V3):
+        assert word not in text, word
+
+
+def test_fraud_and_honest_records_look_alike(batch):
+    fraud = {g["application_id"]: g["is_fraud"] for g in batch["ground_truth"]}
+    groups = {True: [], False: []}
+    for a in batch["applications"]:
+        groups[fraud[a["application_id"]]].append(a)
+    def shapes(apps):
+        return {json.dumps(shape(a), sort_keys=True) for a in apps}
+    assert shapes(groups[True]) == shapes(groups[False])
+    for get in (lambda a: a["loan"]["term_months"], lambda a: a["submitted_at"][11:13], lambda a: a["channel"], lambda a: a["branch_id"]):
+        assert {get(a) for a in groups[True]} <= {get(a) for a in groups[False]}
+
+
+def test_terms_do_not_predict_fraud(batch):
+    """ระยะผ่อนไม่เกี่ยวกับแผนทุจริตใด ต้องเดาเฉลยไม่ได้ (AUC ใกล้ 0.5)"""
+    fraud = {g["application_id"]: g["is_fraud"] for g in batch["ground_truth"]}
+    terms = {True: [], False: []}
+    for a in batch["applications"]:
+        terms[fraud[a["application_id"]]].append(a["loan"]["term_months"])
+    wins = sum((x > y) + 0.5 * (x == y) for x in terms[True] for y in terms[False])
+    assert abs(wins / len(terms[True]) / len(terms[False]) - 0.5) < 0.05
+
+
+def test_officer_modules_do_not_import_world():
+    for name in ("policy", "officer"):
+        with open(os.path.join(ROOT, "loansim", name + ".py"), encoding="utf-8") as f:
+            lines = [x for x in f if x.startswith(("import", "from"))]
+        assert not any("world" in x or "runner" in x for x in lines)
+
+
+def test_same_seed_same_result_across_processes():
+    code = ("import sys,json,hashlib; sys.path.insert(0, sys.argv[1]); from loansim import *;"
+            "print(hashlib.md5(json.dumps(run_batch(200,.4,BaselineOfficer,seed=5)).encode()).hexdigest())")
+    outs = {subprocess.run([sys.executable, "-c", code, ROOT], capture_output=True, text=True, check=True,
+                           env={**os.environ, "PYTHONHASHSEED": h}).stdout for h in ("1", "2")}
+    assert len(outs) == 1
+
+
+def test_approvals_respect_policy(batch):
+    p = load_config()["policy"]
+    col = {a["application_id"]: a["collateral"]["type"] for a in batch["applications"]}
+    for d in batch["decisions"]:
+        if d["outcome"] == "approve":
+            c, m = col[d["application_id"]], d["metrics"]
+            assert m["ltv"] <= p["ltv_max"][c] + 1e-4 and m["irr"] <= p["rate_cap"][c] + 2e-4
+            assert m["dsr"] <= p["dsr_max"]["above_split"] + 1e-4
+
+
+def test_verification_is_stable_and_all_types_run():
+    sim = LoanSim(seed=1)
+    app, _ = sim.honest_application()
+    for check in CHECK_TYPES:
+        first = sim.verify(app["application_id"], check, 1)
+        if first["result"] != "inconclusive":
+            assert sim.verify(app["application_id"], check, 2)["findings"] == first["findings"]
+
+
+def test_double_pledge_visible_only_after_sync():
+    sim = LoanSim(seed=2)
+    apps, truths = sim.fraud_applications([{"type": "double_pledge", "intensity": 1.0}], "agent:x", "S1", collateral_type="car")
+    assert len(apps) == 4 and len({t["case_id"] for t in truths}) == 1 and truths[0]["strategy_id"] == "S1"
+    last = max(apps, key=lambda a: a["submitted_at"])["application_id"]
+    assert sim.verify(last, "internal_duplicate_search", 1)["result"] == "pass"
+    later = sim.verify(last, "internal_duplicate_search", 2)
+    assert len(later["findings"]["matches"]) == 3
+    assert "collateral" in later["findings"]["matched_on"][later["findings"]["matches"][0]]
+
+
+def test_caller_cannot_change_world_through_returned_records():
+    sim = LoanSim(seed=4)
+    app, truth = sim.honest_application()
+    truth["is_fraud"], truth["true_monthly_income"] = True, 1
+    app["applicant"]["declared_monthly_income"] = 10**9
+    rec = sim._records[app["application_id"]]
+    assert rec["truth"]["is_fraud"] is False and rec["app"]["applicant"]["declared_monthly_income"] < 10**7
+
+
+def test_bad_plans_are_rejected():
+    sim = LoanSim()
+    for bad in ([], [{"type": "nope", "intensity": 0.5}], [{"type": "double_pledge", "intensity": 2}],
+                [{"type": "double_pledge", "intensity": 0.1}, {"type": "double_pledge", "intensity": 0.2}]):
+        with pytest.raises(ValueError):
+            sim.fraud_applications(bad)
+
+
+def test_retention_bounds_memory():
+    cfg = load_config()
+    cfg["world"]["retention"] = 50
+    sim, officer = LoanSim(cfg, 1), BaselineOfficer(cfg, 1)
+    for i in range(300):
+        app = sim.honest_application()[0] if i % 2 else sim.fraud_applications([{"type": "nominee_borrower", "intensity": 1}])[0][0]
+        process_application(sim, officer, app)
+    assert len(sim._records) == 50 and len(sim._index) <= 150
+
+
+def test_assess_reports_policy_without_fraud_verdict():
+    sim = LoanSim(seed=9)
+    app, _ = sim.honest_application(collateral_type="pickup")
+    app["loan"]["requested_amount"] = 10**7
+    a = assess(app, [], sim.cfg)
+    assert "LTV_OVER_LIMIT" in {f["code"] for f in a["policy_failures"]}
+    assert set(a) == {"metrics", "policy_failures", "signals", "adverse", "missing_documents"}
+
+
+@pytest.mark.parametrize("profile", [None, "v2", "v2_1", "v3"])
+def test_checkpoint_resumes_exactly(profile):
+    cfg = load_config(profile=profile)
+    cfg["world"]["retention"] = 200     # ให้มีการลืมใบเก่าทั้งก่อนและหลัง checkpoint
+
+    def play(sim, n):
+        out = []
+        for i in range(n):
+            apps = [sim.honest_application()[0]] if i % 2 else sim.fraud_applications(sim.random_fraud_plan())[0]
+            for app in apps:
+                out.append((app, [sim.verify(app["application_id"], c, k) for c in CHECK_TYPES for k in (1, 2)],
+                            sim.supply_documents(app["application_id"], ["salary_slip", "title_deed"])))
+        return out
+
+    a = LoanSim(cfg, 6)
+    play(a, 300)
+    old_id = next(reversed(a._records))
+    text = json.dumps(a.export_state())
+    b = LoanSim(cfg, 6)
+    b.import_state(json.loads(text))
+    assert [b.verify(old_id, c, 3) for c in CHECK_TYPES] == [a.verify(old_id, c, 3) for c in CHECK_TYPES]
+    assert json.dumps(play(b, 300)) == json.dumps(play(a, 300))
+    assert json.dumps(b.export_state()) == json.dumps(a.export_state())
+    with pytest.raises(ValueError):
+        LoanSim(cfg, 7).import_state(json.loads(text))
+    with pytest.raises(ValueError):
+        LoanSim(load_config(profile=None if profile else "v2"), 6).import_state(json.loads(text))
+
+
+# ---------- โลก v2 ----------
+
+@pytest.fixture(scope="module")
+def v2():
+    return load_config(profile="v2")
+
+
+def plan(kind, intensity=1.0):
+    return [{"type": kind, "intensity": intensity}]
+
+
+def fail_rate(sim, kind, check, n=300, tactics=None):
+    fails = [sim.verify(sim.fraud_applications(plan(kind), tactics=tactics)[0][0]["application_id"], check)["result"] == "fail"
+             for _ in range(n)]
+    return sum(fails) / n
+
+
+def test_v1_refuses_v2_features():
+    sim = LoanSim()
+    with pytest.raises(ValueError):
+        sim.fraud_applications(plan("staged_income"))
+    with pytest.raises(ValueError):
+        sim.fraud_applications(plan("double_pledge"), tactics={"ask_level": 1})
+
+
+def test_v2_all_branch_plans_keep_person_and_collateral_consistent(v2):
+    sim = LoanSim(v2, 1)
+    apps, truths = sim.fraud_applications(plan("loan_stacking"))
+    assert len(apps) == 4 and len({a["branch_id"] for a in apps}) == 4 and len({t["case_id"] for t in truths}) == 1
+    assert len({json.dumps(a["applicant"]) for a in apps}) == 1
+    assert len({a["collateral"]["registration_no"] for a in apps}) == 4
+    apps, truths = sim.fraud_applications(plan("double_pledge"))
+    assert len({a["collateral"]["registration_no"] for a in apps}) == 1 and len({a["collateral"]["collateral_id"] for a in apps}) == 1
+    assert len({t["true_collateral_value"] for t in truths}) == 1
+    apps, _ = sim.fraud_applications(plan("loan_stacking") + plan("double_pledge"))
+    assert len(apps) == len({a["branch_id"] for a in apps}) == 6
+
+
+def test_appraiser_collusion_hides_the_gap_but_not_from_second_appraisal(v2):
+    sim = LoanSim(v2, 2)
+    for _ in range(100):
+        a = sim.fraud_applications(plan("appraiser_collusion"))[0][0]["collateral"]["appraisal"]
+        assert a["appraised_value"] / a["reference_value"] < 1.5
+    assert fail_rate(sim, "appraiser_collusion", "second_appraisal") > 0.8
+
+
+def test_colluding_employers_confirm_and_concentrate(v2):
+    sim = LoanSim(v2, 3)
+    assert fail_rate(sim, "employer_collusion", "employer_callback") < 0.08
+    assert fail_rate(sim, "occupation_fabrication", "employer_callback") > 0.6
+    names = [sim.fraud_applications(plan("employer_collusion"))[0][0]["applicant"]["employer_name"] for _ in range(100)]
+    assert len(set(names)) <= 15
+
+
+def test_staged_income_papers_agree(v2):
+    sim = LoanSim(v2, 4)
+    codes = [s["code"] for _ in range(200) for s in assess(sim.fraud_applications(plan("staged_income"))[0][0], [], v2)["signals"]]
+    assert codes.count("INCOME_DOC_MISMATCH") < 10
+    assert 0.15 < fail_rate(sim, "staged_income", "income_crosscheck") < 0.45
+
+
+def test_tactics(v2):
+    sim = LoanSim(v2, 5)
+    def mean_ask(level):
+        apps = [sim.fraud_applications(plan("nominee_borrower"), tactics={"ask_level": level, "channel": "online"})[0][0] for _ in range(200)]
+        assert {a["channel"] for a in apps} == {"online"}
+        return sum(a["loan"]["requested_amount"] / a["collateral"]["appraisal"]["appraised_value"] for a in apps) / 200
+    assert mean_ask(1.0) > 1.3 * mean_ask(0.0)
+    phones = [sim.fraud_applications(plan("nominee_borrower"), tactics={"avoid_ring": True})[0][0]["applicant"]["phone_hash"] for _ in range(100)]
+    assert len(set(phones)) == 100
+    assert fail_rate(sim, "nominee_borrower", "field_visit", tactics={"avoid_ring": True}) > fail_rate(sim, "nominee_borrower", "field_visit")
+    for _ in range(50):
+        times = [a["submitted_at"] for a in sim.fraud_applications(plan("double_pledge"), tactics={"pledge_gap_hours": 40})[0]]
+        assert times == sorted(times) and times[1][:10] > times[0][:10]
+        assert all("08:30" <= t[11:16] <= "16:30" for t in times)
+    for bad in ({"ask_level": 2}, {"pledge_gap_hours": 100}, {"channel": "fax"}, {"nope": 1}):
+        with pytest.raises(ValueError):
+            sim.fraud_applications(plan("double_pledge"), tactics=bad)
+
+
+def test_v2_honest_people_share_every_trace(v2):
+    """คนสุจริตต้องมีลักษณะเดียวกับร่องรอยของกลโกงใหม่บ้าง"""
+    data = run_batch(4000, 0.4, BaselineOfficer, v2, seed=8)
+    fraud = {g["application_id"]: g["is_fraud"] for g in data["ground_truth"]}
+    honest = [a for a in data["applications"] if not fraud[a["application_id"]]]
+    def repeats(key):
+        seen = {}
+        for a in honest:
+            seen[key(a)] = seen.get(key(a), 0) + 1
+        return max(seen.values()), sum(n > 1 for n in seen.values())
+    assert repeats(lambda a: a["applicant"]["employer_name"] or a["application_id"])[0] >= 25
+    assert repeats(lambda a: a["applicant"]["national_id"])[1] >= 30
+    assert repeats(lambda a: a["collateral"]["registration_no"])[1] >= 10
+    assert sum(a["applicant"]["months_in_job"] < 20 for a in honest) >= 200
+    crooked = {a["collateral"]["appraisal"]["appraiser_id"] for a, g in zip(data["applications"], data["ground_truth"])
+               if "appraiser_collusion" in g["fraud_types"]}
+    assert crooked <= {a["collateral"]["appraisal"]["appraiser_id"] for a in honest}
+
+
+def test_v2_1_removes_generator_artifacts():
+    sim = LoanSim(load_config(profile="v2_1"), 1)
+    follow_ups = same = 0
+    for _ in range(400):
+        apps, _ = sim.fraud_applications(plan("loan_stacking"))
+        follow_ups += len(apps) - 1
+        same += sum(a["branch_id"] == apps[0]["branch_id"] for a in apps[1:])
+    assert 0.12 < same / follow_ups < 0.22
+
+    def tamper(sim, make):
+        return sum(max(d["scan"]["tamper_score"] for d in make(sim)["documents"]) for _ in range(300)) / 300
+    honest = tamper(sim, lambda s: s.honest_application()[0])
+    forged = lambda s: s.fraud_applications(plan("document_forgery"))[0][0]
+    assert tamper(sim, forged) > honest + 0.15
+    assert abs(tamper(LoanSim(load_config(profile="v2"), 1), forged) - honest) < 0.05   # v2 คงเดิมเพื่อเทียบผล
+
+
+# ---------- เศรษฐกิจ (v3) ----------
+
+def honest_truths(profile, n=1500, seed=1):
+    sim = LoanSim(load_config(profile=profile), seed)
+    return [sim.honest_application() for _ in range(n)]
+
+
+def test_economy_indices_match_config():
+    now = LoanSim(load_config(profile="v3_normal")).economy()
+    assert now == {"phase": "normal", "recession": 0, "income_index": 1.0, "cost_index": 1.0, "fuel_index": 1.0, "aid_per_adult": 0}
+    now = LoanSim(load_config(profile="v3_current")).economy()
+    assert now["cost_index"] == pytest.approx(0.376 * 1.0358 + 0.09 * 1.29 + 0.534 * 1.0159, abs=1e-4)
+    bad = load_config(profile="v3")
+    bad["economy"]["fixed_phase"] = "boom"
+    with pytest.raises(ValueError):
+        LoanSim(bad)
+    with pytest.raises(ValueError):
+        LoanSim(load_config(profile="v2_1")).economy()
+
+
+def test_economy_cycles_smoothly():
+    cfg = load_config(profile="v3")
+    cfg["world"]["mean_minutes_between_applications"] = 240
+    sim, seen = LoanSim(cfg, 1), []
+    for _ in range(1500):
+        sim.honest_application()
+        seen.append(sim.economy())
+    order = [s["phase"] for i, s in enumerate(seen) if i == 0 or seen[i - 1]["phase"] != s["phase"]]
+    assert order[:5] == ["current", "recession", "recovery", "normal", "current"]
+    assert max(abs(a["recession"] - b["recession"]) for a, b in zip(seen, seen[1:])) < 0.25
+
+
+def test_recession_strains_honest_people():
+    def stats(profile):
+        t = [t for _, t in honest_truths(profile)]
+        return (sum(x["true_financial_pressure"] for x in t) / len(t), sum(x["true_monthly_income"] for x in t) / len(t),
+                sum(x["true_income_shock"] for x in t) / len(t))
+    normal, current, bad = (stats("v3_" + p) for p in ("normal", "current", "recession"))
+    assert normal[0] < current[0] < bad[0] and normal[1] > bad[1] and normal[2] < bad[2]
+
+
+def test_hardship_alone_does_not_reveal_fraud():
+    cfg = load_config(profile="v3_recession")
+    data = run_batch(2500, 0.4, BaselineOfficer, cfg, seed=5)
+    truth = {g["application_id"]: g for g in data["ground_truth"]}
+    first = {g["case_id"]: g["application_id"] for g in reversed(data["ground_truth"])}
+    apps = [a for a in data["applications"] if a["application_id"] in set(first.values())]
+    def auc(get):
+        x = [get(a) for a in apps if truth[a["application_id"]]["is_fraud"]]
+        y = [get(a) for a in apps if not truth[a["application_id"]]["is_fraud"]]
+        return sum((i > j) + 0.5 * (i == j) for i in x for j in y) / len(x) / len(y)
+    assert abs(auc(lambda a: truth[a["application_id"]]["true_financial_pressure"]) - 0.5) < 0.06
+    assert abs(auc(lambda a: a["applicant"]["household_size"]) - 0.5) < 0.05
+    assert abs(auc(lambda a: a["applicant"]["declared_monthly_expenses"]) - 0.5) < 0.05
+
+
+def test_same_person_keeps_same_household():
+    sim = LoanSim(load_config(profile="v3"), 3)
+    apps, truths = sim.fraud_applications(plan("loan_stacking"))
+    assert len({(t["true_financial_pressure"], t["true_monthly_expenses"]) for t in truths}) == 1
+    assert len({json.dumps(a["applicant"]) for a in apps}) == 1
+
+
+# ---------- การผ่อนชำระ (v3) ----------
+
+def test_strategic_default_pays_then_stops():
+    sim = LoanSim(load_config(profile="v3_normal"), 1)
+    for intensity, months in ((1.0, 1), (0.0, 6)):
+        for _ in range(60):
+            app = sim.fraud_applications(plan("strategic_default", intensity))[0][0]
+            perf, hidden = sim.repay(app["application_id"])
+            if hidden["default_type"] == "strategic":
+                assert perf["defaulted"] and perf["statuses"].endswith("MMM") and len(perf["statuses"]) <= months + 3
+                if "M" not in perf["statuses"][:months]:
+                    assert perf["statuses"] == "P" * months + "MMM"
+            assert sim.repay(app["application_id"]) == (perf, hidden)
+
+
+def test_repayment_money_adds_up():
+    sim = LoanSim(load_config(profile="v3"), 2)
+    for i in range(300):
+        app = sim.honest_application()[0] if i % 2 else sim.fraud_applications(sim.random_fraud_plan())[0][0]
+        perf, hidden = sim.repay(app["application_id"])
+        loan = app["loan"]
+        balance, collected = loan["requested_amount"], 0
+        for s in perf["statuses"]:
+            balance *= 1 + loan["annual_rate"] / 12
+            if s == "P":
+                balance, collected = max(0, balance - loan["monthly_installment"]), collected + loan["monthly_installment"]
+        assert abs(balance - perf["outstanding_thb"]) <= 1
+        assert 0 <= perf["recovered_thb"] <= perf["outstanding_thb"] and hidden["credit_loss_thb"] >= 0
+        end = perf["recovered_thb"] if perf["defaulted"] else balance
+        assert abs(hidden["profit_thb"] - (collected + end - loan["requested_amount"] + loan["upfront_fees"])) <= 2
+        assert perf["defaulted"] == perf["statuses"].endswith("MMM") == (hidden["default_type"] is not None)
+
+
+def test_recession_raises_honest_defaults():
+    def rate(profile):
+        sim = LoanSim(load_config(profile=profile), 3)
+        hits = [sim.repay(sim.honest_application()[0]["application_id"])[1]["default_type"] for _ in range(1500)]
+        assert set(hits) <= {None, "hardship"}
+        return sum(h is not None for h in hits) / len(hits)
+    assert rate("v3_recession") > 1.3 * rate("v3_normal") > 0
+
+
+def test_repayments_only_for_approved():
+    data = run_batch(300, 0.4, BaselineOfficer, load_config(profile="v3"), seed=4)
+    approved = {d["application_id"] for d in data["decisions"] if d["outcome"] == "approve"}
+    assert {r["application_id"] for r in data["repayments"]} == approved
+    with pytest.raises(ValueError):
+        sim = LoanSim()
+        sim.repay(sim.honest_application()[0]["application_id"])

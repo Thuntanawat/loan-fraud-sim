@@ -1,0 +1,24 @@
+[
+ {
+  "customer": "inventive",
+  "officer": "rule_maker",
+  "environment": "loansim-v2",
+  "seeds": 3,
+  "cases_each": 50000,
+  "customer_win_rate": 0.1615832197647934,
+  "customer_win_rate_min": 0.15531638522917054,
+  "customer_win_rate_max": 0.16676267281105991,
+  "false_reject_rate": 0.12056249472417736,
+  "false_reject_rate_min": 0.1169007702763933,
+  "false_reject_rate_max": 0.12611735551818745,
+  "false_alarm_rate": 0.08020264499059791,
+  "false_alarm_rate_min": 0.07846923549547968,
+  "false_alarm_rate_max": 0.08257367908664484,
+  "illicit_thb_per_attempt": 13137.660827255095,
+  "illicit_thb_per_attempt_min": 12453.487590072058,
+  "illicit_thb_per_attempt_max": 13689.09642739001,
+  "check_cost_thb_per_case": 760.2971684844507,
+  "check_cost_thb_per_case_min": 745.2578968412635,
+  "check_cost_thb_per_case_max": 790.3276820344676
+ }
+]
