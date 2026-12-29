@@ -70,10 +70,10 @@ def false_documents(docs, truth, kinds, vers):
         if t in INCOME_DOCS:
             if "employer_collusion" in kinds:
                 put(t, "genuine_but_staged" if t == "bank_statement" else "genuine_by_collusion", "income_crosscheck", d)
-            elif t == "salary_slip" and "occupation_fabrication" in kinds:
-                put(t, "issuer_did_not_issue", "employer_callback", d)
             elif "staged_income" in kinds:
                 put(t, "genuine_but_staged", "income_crosscheck", d)
+            elif t == "salary_slip" and "occupation_fabrication" in kinds:
+                put(t, "issuer_did_not_issue", "employer_callback", d)
             elif exact is None and "document_forgery" in kinds and kinds & {"income_inflation", "occupation_fabrication"} and truth.get("true_monthly_income") and (f.get("monthly_income") or 0) > truth["true_monthly_income"] * INCOME_DOCS[t]:
                 put(t, "figures_altered", "income_crosscheck", d)
         elif t in ("vehicle_registration", "title_deed"):

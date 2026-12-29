@@ -45,7 +45,7 @@ class Runner:
         os.makedirs(state, exist_ok=True)
         self.state, self.cfg = state, cfg
         self.p = {n: os.path.join(state, f) for n, f in
-                  {"check": "checkpoint.json", "metrics": "metrics.jsonl", "status": "status.json", "stop": "STOP", "lock": "lock"}.items()}
+                  {"check": "checkpoint.json", "metrics": "metrics.jsonl", "status": "status.json", "stop": "STOP", "lock": "lock", "false": os.path.join("truth", "falsifications.jsonl")}.items()}
         self.lock = open(self.p["lock"], "w")
         for tries in range(10):        # `status` holds this lock for a moment
             try:
@@ -83,6 +83,16 @@ class Runner:
                         break
                     if r["window"] < self.duel.window_no:
                         rows.append(line)
+        if os.path.exists(self.p["false"]):
+            with open(self.p["false"], encoding="utf-8") as f:
+                kept = []
+                for line in f:
+                    if not line.endswith("\n") or json.loads(line)["case_no"] > self.duel.cases:
+                        break
+                    kept.append(line)
+            with open(self.p["false"] + ".tmp", "w", encoding="utf-8") as f:
+                f.writelines(kept)
+            os.replace(self.p["false"] + ".tmp", self.p["false"])
         tmp = self.p["metrics"] + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.writelines(rows)
@@ -96,6 +106,14 @@ class Runner:
                     f.write(json.dumps(dict(r, at=time.strftime("%Y-%m-%dT%H:%M:%S%z")), ensure_ascii=False) + "\n")
                 f.flush()
                 os.fsync(f.fileno())
+        if self.duel.got_through:
+            if self.duel.sink:          # not above the disk limit
+                os.makedirs(os.path.dirname(self.p["false"]), exist_ok=True)
+                with open(self.p["false"], "a", encoding="utf-8") as f:
+                    f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in self.duel.got_through)
+                    f.flush()
+                    os.fsync(f.fileno())
+            self.duel.got_through = []
         mark = self.sink.flush()
         if hasattr(self.duel.officer, "summary"):
             save_json(os.path.join(self.state, "rules.json"), {"audits_seen": self.duel.officer.seen, "rules": self.duel.officer.summary(),

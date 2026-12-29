@@ -6,8 +6,9 @@ import sys
 from .env import Case
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "simulation")))
-from loansim import LoanSim, assess, load_config  # noqa: E402
+from loansim import LoanSim, assess, describe_falsification, load_config  # noqa: E402
 from loansim.codes import MESSAGES, fraud_types  # noqa: E402
+from loansim import falsification  # noqa: E402,F401
 from loansim.finance import installment  # noqa: E402
 from loansim.runner import eligible_on_truth  # noqa: E402
 
@@ -76,6 +77,10 @@ class LoansimEnv:
         return assess(app, vers, self.cfg)
 
     # ---- scoring only, uses the truth
+    def falsified(self, app, truth, vers):
+        """What was false in a fraudulent application and why it was or was not noticed. `app` as the officer last saw it."""
+        return describe_falsification(app, truth, vers, self.cfg)
+
     def eligible(self, case):
         return eligible_on_truth(case.app, case.truth, self.cfg)
 

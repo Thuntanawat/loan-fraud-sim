@@ -1,0 +1,431 @@
+{
+ "other_applications|same_collateral_reused": {
+  "n": 26424,
+  "approved": 2240,
+  "gaps": {
+   "checked_but_missed": 2222,
+   "found": 18
+  },
+  "checks": {
+   "internal_duplicate_search": {
+    "missed": 2222,
+    "caught": 18
+   }
+  }
+ },
+ "other_applications|parallel_loans": {
+  "n": 25283,
+  "approved": 2098,
+  "gaps": {
+   "checked_but_missed": 2022,
+   "found": 76
+  },
+  "checks": {
+   "internal_duplicate_search": {
+    "missed": 2022,
+    "caught": 76
+   }
+  }
+ },
+ "borrower_role|acting_for_other": {
+  "n": 11635,
+  "approved": 1098,
+  "gaps": {
+   "found": 123,
+   "not_checked": 846,
+   "checked_but_missed": 129
+  },
+  "checks": {
+   "field_visit": {
+    "caught": 123,
+    "not_run": 846,
+    "inconclusive": 39,
+    "missed": 90
+   }
+  }
+ },
+ "condition_statement|condition_hidden": {
+  "n": 6708,
+  "approved": 909,
+  "gaps": {
+   "not_checked": 550,
+   "checked_but_missed": 313,
+   "found": 46
+  },
+  "checks": {
+   "second_appraisal": {
+    "not_run": 550,
+    "missed": 295,
+    "inconclusive": 18,
+    "caught": 46
+   }
+  }
+ },
+ "repayment_intent|no_intent_to_repay": {
+  "n": 21806,
+  "approved": 3550,
+  "gaps": {
+   "no_direct_check": 3550
+  },
+  "checks": {}
+ },
+ "income_certificate|genuine_but_staged": {
+  "n": 6897,
+  "approved": 997,
+  "gaps": {
+   "checked_but_missed": 783,
+   "not_checked": 195,
+   "found": 19
+  },
+  "checks": {
+   "income_crosscheck": {
+    "missed": 752,
+    "not_run": 195,
+    "inconclusive": 31,
+    "caught": 19
+   }
+  }
+ },
+ "appraisal_report|genuine_by_collusion": {
+  "n": 5127,
+  "approved": 584,
+  "gaps": {
+   "not_checked": 302,
+   "checked_but_missed": 235,
+   "found": 47
+  },
+  "checks": {
+   "second_appraisal": {
+    "not_run": 302,
+    "inconclusive": 6,
+    "missed": 231,
+    "caught": 45
+   }
+  }
+ },
+ "bank_statement|genuine_but_staged": {
+  "n": 12426,
+  "approved": 1543,
+  "gaps": {
+   "checked_but_missed": 1173,
+   "found": 47,
+   "not_checked": 323
+  },
+  "checks": {
+   "income_crosscheck": {
+    "missed": 1135,
+    "caught": 47,
+    "not_run": 323,
+    "inconclusive": 38
+   }
+  }
+ },
+ "salary_slip|genuine_but_staged": {
+  "n": 5759,
+  "approved": 776,
+  "gaps": {
+   "checked_but_missed": 606,
+   "not_checked": 152,
+   "found": 18
+  },
+  "checks": {
+   "income_crosscheck": {
+    "missed": 592,
+    "not_run": 152,
+    "caught": 18,
+    "inconclusive": 14
+   }
+  }
+ },
+ "occupation_statement|false_statement": {
+  "n": 2505,
+  "approved": 94,
+  "gaps": {
+   "not_checked": 8,
+   "checked_but_missed": 32,
+   "found": 54
+  },
+  "checks": {
+   "employer_callback": {
+    "not_run": 8,
+    "inconclusive": 8,
+    "caught": 54,
+    "missed": 24
+   }
+  }
+ },
+ "lien_statement|omission": {
+  "n": 1682,
+  "approved": 49,
+  "gaps": {
+   "found": 30,
+   "checked_but_missed": 19
+  },
+  "checks": {
+   "registry_lookup": {
+    "caught": 30,
+    "missed": 16,
+    "inconclusive": 3
+   }
+  }
+ },
+ "national_id_card|belongs_to_other": {
+  "n": 2313,
+  "approved": 30,
+  "gaps": {
+   "found": 23,
+   "checked_but_missed": 5,
+   "not_checked": 2
+  },
+  "checks": {
+   "identity_check": {
+    "inconclusive": 6,
+    "missed": 15,
+    "caught": 9
+   },
+   "employer_callback": {
+    "caught": 14,
+    "missed": 11,
+    "inconclusive": 3,
+    "not_run": 2
+   }
+  }
+ },
+ "appraisal_report|value_inflated": {
+  "n": 2749,
+  "approved": 138,
+  "gaps": {
+   "found": 27,
+   "checked_but_missed": 63,
+   "not_checked": 48
+  },
+  "checks": {
+   "second_appraisal": {
+    "missed": 65,
+    "inconclusive": 6,
+    "not_run": 50,
+    "caught": 17
+   }
+  }
+ },
+ "salary_slip|genuine_by_collusion": {
+  "n": 3599,
+  "approved": 258,
+  "gaps": {
+   "found": 10,
+   "not_checked": 63,
+   "checked_but_missed": 185
+  },
+  "checks": {
+   "income_crosscheck": {
+    "caught": 10,
+    "not_run": 63,
+    "missed": 174,
+    "inconclusive": 11
+   }
+  }
+ },
+ "employer_confirmation|genuine_by_collusion": {
+  "n": 3599,
+  "approved": 258,
+  "gaps": {
+   "found": 10,
+   "not_checked": 63,
+   "checked_but_missed": 185
+  },
+  "checks": {
+   "income_crosscheck": {
+    "caught": 10,
+    "not_run": 63,
+    "missed": 174,
+    "inconclusive": 11
+   }
+  }
+ },
+ "income_statement|false_statement": {
+  "n": 1528,
+  "approved": 34,
+  "gaps": {
+   "found": 12,
+   "checked_but_missed": 18,
+   "not_checked": 4
+  },
+  "checks": {
+   "income_crosscheck": {
+    "missed": 26,
+    "not_run": 7,
+    "inconclusive": 1
+   }
+  }
+ },
+ "ownership_statement|false_statement": {
+  "n": 1250,
+  "approved": 6,
+  "gaps": {
+   "found": 6
+  },
+  "checks": {
+   "registry_lookup": {
+    "missed": 1,
+    "inconclusive": 1,
+    "caught": 4
+   },
+   "field_visit": {
+    "caught": 2,
+    "not_run": 1,
+    "inconclusive": 1,
+    "missed": 2
+   }
+  }
+ },
+ "salary_slip|issuer_did_not_issue": {
+  "n": 761,
+  "approved": 75,
+  "gaps": {
+   "found": 58,
+   "checked_but_missed": 10,
+   "not_checked": 7
+  },
+  "checks": {
+   "employer_callback": {
+    "not_run": 4,
+    "caught": 46,
+    "missed": 20,
+    "inconclusive": 5
+   },
+   "income_crosscheck": {
+    "missed": 39,
+    "not_run": 32,
+    "inconclusive": 4
+   }
+  }
+ },
+ "debt_statement|omission": {
+  "n": 2641,
+  "approved": 69,
+  "gaps": {
+   "checked_but_missed": 35,
+   "found": 34
+  },
+  "checks": {
+   "credit_bureau": {
+    "missed": 35,
+    "caught": 34
+   }
+  }
+ },
+ "title_deed|owner_altered": {
+  "n": 95,
+  "approved": 8,
+  "gaps": {
+   "found": 6,
+   "checked_but_missed": 2
+  },
+  "checks": {
+   "registry_lookup": {
+    "inconclusive": 1,
+    "missed": 3,
+    "caught": 4
+   },
+   "field_visit": {
+    "caught": 5,
+    "inconclusive": 1,
+    "missed": 1,
+    "not_run": 1
+   }
+  }
+ },
+ "vehicle_registration|owner_altered": {
+  "n": 424,
+  "approved": 5,
+  "gaps": {
+   "found": 3,
+   "checked_but_missed": 1,
+   "not_checked": 1
+  },
+  "checks": {
+   "registry_lookup": {
+    "caught": 3,
+    "inconclusive": 1,
+    "missed": 1
+   },
+   "field_visit": {
+    "missed": 3,
+    "caught": 1,
+    "not_run": 1
+   }
+  }
+ },
+ "income_certificate|content_fabricated": {
+  "n": 409,
+  "approved": 204,
+  "gaps": {
+   "found": 97,
+   "no_direct_check": 107
+  },
+  "checks": {}
+ },
+ "salary_slip|figures_altered": {
+  "n": 202,
+  "approved": 12,
+  "gaps": {
+   "found": 10,
+   "not_checked": 1,
+   "checked_but_missed": 1
+  },
+  "checks": {
+   "income_crosscheck": {
+    "missed": 7,
+    "not_run": 5
+   }
+  }
+ },
+ "bank_statement|figures_altered": {
+  "n": 306,
+  "approved": 17,
+  "gaps": {
+   "checked_but_missed": 2,
+   "found": 14,
+   "not_checked": 1
+  },
+  "checks": {
+   "income_crosscheck": {
+    "missed": 10,
+    "not_run": 7
+   }
+  }
+ },
+ "salary_slip|content_fabricated": {
+  "n": 302,
+  "approved": 173,
+  "gaps": {
+   "found": 115,
+   "no_direct_check": 58
+  },
+  "checks": {}
+ },
+ "bank_statement|content_fabricated": {
+  "n": 480,
+  "approved": 290,
+  "gaps": {
+   "found": 160,
+   "no_direct_check": 130
+  },
+  "checks": {}
+ },
+ "income_certificate|figures_altered": {
+  "n": 247,
+  "approved": 14,
+  "gaps": {
+   "checked_but_missed": 5,
+   "found": 6,
+   "not_checked": 3
+  },
+  "checks": {
+   "income_crosscheck": {
+    "missed": 9,
+    "not_run": 5
+   }
+  }
+ }
+}

@@ -6,7 +6,7 @@ DEFAULTS = {
     "seed": 20261228,
     "learn_from": "",                 # learned.json or checkpoint.json of an earlier run: its agents carry on here
     "environment": "auto",            # auto | loansim | standin
-    "world": "v3",                    # loansim only: v3 = v2_1 with an economy that moves and loans that are repaid or not
+    "world": "v3",                    # loansim only: v4 = v3 where every forged document leaves a trace, v3 = v2_1 with an economy that moves and loans that are repaid or not
                                       # (v3_normal, v3_current, v3_recession hold one phase), v1 = first ten fraud types, v2 = patterns across applications too,
                                       # v2_1 = v2 with two giveaways of the simulator removed
     "honest_share": 0.7,              # GUESS: share of traffic that is honest

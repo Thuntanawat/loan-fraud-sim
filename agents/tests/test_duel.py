@@ -319,6 +319,13 @@ class TestDuel(unittest.TestCase):
         self.assertGreater((first - datetime.datetime.fromisoformat("2027-01-04T08:00:00+07:00")).days, 178)
         self.assertGreater(sum(r["defaults"] for r in d.rows), 0)
 
+    @unittest.skipUnless(HAVE_SIM, "simulation not found")
+    def test_every_approved_fraud_is_explained_and_the_officer_never_sees_it(self):
+        d = play(Duel(cfg(environment="loansim", exam_every=0)), 2000)
+        self.assertEqual(len(d.got_through), sum(r["fraud_approved"] for r in d.rows) + d.window["fraud_approved"])
+        self.assertTrue(any(x["is_document"] for r in d.got_through for x in r["items"]))
+        self.assertNotIn("falsif", json.dumps(d.officer.dump()))
+
     def test_refusal_for_repayment_risk_is_not_an_accusation(self):
         o = PrudentOfficer(cfg()["officer"])
         env = make_env(ENVS[-1], 3, "v3")

@@ -5,7 +5,8 @@ import lzma, shutil, sqlite3, sys, tempfile
 from pathlib import Path
 
 H = Path(__file__).resolve().parent
-KEEP = ("checkpoint.json", "metrics.jsonl", "status.json", "rules.json", "evaluation.json", "learned.json", "knowledge.db")
+KEEP = ("checkpoint.json", "metrics.jsonl", "status.json", "rules.json", "evaluation.json", "learned.json",
+        "truth/falsifications.jsonl", "knowledge.db")
 
 
 def pack(src, dst):
@@ -23,6 +24,7 @@ def add(state, name, home=H):
     for f in KEEP:
         if not (state / f).exists():
             continue
+        (out / f).parent.mkdir(exist_ok=True)
         if f == "knowledge.db":
             with tempfile.TemporaryDirectory() as t:   # สำเนาที่รวม WAL แล้ว
                 a, b = sqlite3.connect(state / f), sqlite3.connect(Path(t) / f)
@@ -36,8 +38,10 @@ def add(state, name, home=H):
 def restore(name, dest, home=H):
     dest = Path(dest)
     dest.mkdir(parents=True)
-    for f in sorted((Path(home) / name).glob("*.xz")):
-        with lzma.open(f) as a, open(dest / f.stem, "wb") as b:
+    for f in sorted((Path(home) / name).rglob("*.xz")):
+        to = (dest / f.relative_to(Path(home) / name)).with_suffix("")
+        to.parent.mkdir(exist_ok=True)
+        with lzma.open(f) as a, open(to, "wb") as b:
             shutil.copyfileobj(a, b, 1 << 20)
     return dest
 

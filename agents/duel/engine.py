@@ -27,7 +27,7 @@ def new_window():
             "false_alarm": 0,
             "fraud": 0, "fraud_approved": 0, "fraud_policy_reject": 0, "fraud_approved_gain": 0, "attempts": 0, "wins": 0, "win_attempts": 0,
             "customer_points": 0.0, "officer_points": 0.0, "officer_block_points": 0.0, "illicit_thb": 0, "check_cost_thb": 0,
-            "used": {}, "used_approved": {}, "strategies_won": {}, "pressure": 0.0, "turns": 0, "phases": {}, "by_who": {}, "loans": 0, "defaults": 0, "defaults_honest": 0, "loans_honest": 0, "defaults_strategic": 0, "defaults_hardship": 0, "credit_loss_thb": 0, "profit_thb": 0, "lent_thb": 0, "good_payers": 0, "good_payers_refused": 0, "bad_payers": 0, "bad_payers_refused": 0, "combinations": {}, "combinations_won": {}, "ways": {}, "rule_hits": {}, "false_reject_by_rule": 0, "reasons": {}, "checks": {}}
+            "used": {}, "used_approved": {}, "strategies_won": {}, "pressure": 0.0, "turns": 0, "phases": {}, "by_who": {}, "loans": 0, "defaults": 0, "defaults_honest": 0, "loans_honest": 0, "defaults_strategic": 0, "defaults_hardship": 0, "credit_loss_thb": 0, "profit_thb": 0, "lent_thb": 0, "good_payers": 0, "good_payers_refused": 0, "bad_payers": 0, "bad_payers_refused": 0, "combinations": {}, "combinations_won": {}, "ways": {}, "rule_hits": {}, "falsified": {}, "false_reject_by_rule": 0, "reasons": {}, "checks": {}}
 
 
 def knowledge(path):
@@ -61,6 +61,7 @@ class Duel:
         self.later = []        # frauds that only a default reveals: (due, number, memo)
         self.window, self.window_no = new_window(), 0
         self.rows = []         # finished windows not yet written out
+        self.got_through = []  # approved frauds and what was false in them, the same: hidden truth, for people only
 
     # Worst-case price of the next turn, for agents that call a paid model.
     def next_cost(self):
@@ -179,6 +180,20 @@ class Duel:
             w["officer_block_points"] += earned
             w["officer_points"] += earned - o["cost_honest_refused"] * (eligible and not ok and not rule and not unable) \
                 - o["cost_per_1000_thb_checks"] * sum(v["cost_thb"] for v in vers) / 1000
+            if fraud and hasattr(self.env, "falsified"):
+                items = self.env.falsified(app, case.truth, vers)
+                for it in items:
+                    n = w["falsified"].setdefault(f'{it["item"]}|{it["method"]}', {"n": 0, "approved": 0, "gaps": {}, "checks": {}})
+                    n["n"] += 1
+                    n["approved"] += ok
+                    if ok:
+                        n["gaps"][it["gap"]] = n["gaps"].get(it["gap"], 0) + 1
+                        for c, how in it["detection"].items():
+                            seen = n["checks"].setdefault(c, {})
+                            seen[how] = seen.get(how, 0) + 1
+                if ok:
+                    self.got_through.append({"case_no": self.cases, "application_id": app["application_id"], "case_id": case.truth["case_id"],
+                                             "submitted_at": app["submitted_at"], "collateral_type": app["collateral"]["type"], "final_outcome": "approve", "items": items})
             hidden_until = None
             if result:
                 seen, truth = result
@@ -313,7 +328,7 @@ class Duel:
         self.audits = deque(tuple(a) for a in s["audits"])
         self.loans, self.later, self.lent = [tuple(x) for x in s["loans"]], [tuple(x) for x in s["later"]], s["lent"]
         self.before = s["before"]
-        self.window, self.window_no = s["window"], s["window_no"]
+        self.window, self.window_no = {**new_window(), **s["window"]}, s["window_no"]
         self.env.restore(s["env_state"])
         self.customer.restore(s["customer"])
         self.officer.restore(s["officer"])

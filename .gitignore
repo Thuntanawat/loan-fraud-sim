@@ -10,3 +10,4 @@ simulation/runs/
 monitoring/sample_run/
 agents/results/**/checkpoint.json
 agents/results/**/learned.json
+agents/results/**/truth/

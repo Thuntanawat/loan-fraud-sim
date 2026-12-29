@@ -26,7 +26,7 @@ h1{font-size:24px;line-height:1.35;margin:0 0 4px}h2{font-size:18px;margin:36px 
 svg{width:100%;height:auto;display:block}svg text{fill:var(--dim);font-size:12px}.key{display:inline-block;width:16px;height:3px;border-radius:2px;margin:0 6px 4px 0}
 .leg span{margin-right:18px}.multi{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:18px 14px}.multi b{font-weight:500;font-size:14px;display:block}
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:6px 8px;border-bottom:1px solid var(--grid);font-weight:400}
-th{color:var(--dim)}td:first-child,th:first-child{text-align:left}.wide{overflow-x:auto}
+th{color:var(--dim)}td:first-child,th:first-child{text-align:left}.wide{overflow-x:auto}h3{font-size:15px;font-weight:500;margin:18px 0 4px}.words td{vertical-align:top}.words td:nth-child(2),.words th:nth-child(2),.words td:nth-child(n+5),.words th:nth-child(n+5){text-align:left}.words td:nth-child(3),.words td:nth-child(4){white-space:nowrap}
 #tip{position:fixed;pointer-events:none;background:var(--bg);border:1px solid var(--grid);border-radius:6px;padding:6px 10px;font-size:13px;display:none}
 </style></head><body>BODY<div id="tip"></div><script>
 const D=DATA,s=document.getElementById('main'),t=document.getElementById('tip'),x=document.getElementById('cross');
@@ -128,6 +128,53 @@ def loans_part(rows, before):
     return b
 
 
+CHECKS = {"identity_check": "ตรวจตัวตน", "registry_lookup": "ตรวจทะเบียน", "second_appraisal": "ประเมินซ้ำ", "field_visit": "ลงพื้นที่",
+          "employer_callback": "โทรถามนายจ้าง", "income_crosscheck": "ตรวจรายได้ไขว้", "credit_bureau": "เครดิตบูโร", "internal_duplicate_search": "ค้นใบซ้ำ"}
+HOW = {"not_run": "ไม่ได้ตรวจ", "missed": "ตรวจแล้วไม่พบ", "inconclusive": "สรุปไม่ได้", "caught": "พบ"}
+
+
+def falsified(rows, state):
+    """Counts of what was false, from the windows, or from falsified.json for a run made before windows had them."""
+    out = {}
+    for r in rows:
+        for k, v in r.get("falsified", {}).items():
+            n = out.setdefault(k, {"n": 0, "approved": 0, "gaps": {}, "checks": {}})
+            n["n"], n["approved"] = n["n"] + v["n"], n["approved"] + v["approved"]
+            for g, c in v["gaps"].items():
+                n["gaps"][g] = n["gaps"].get(g, 0) + c
+            for check, seen in v["checks"].items():
+                m = n["checks"].setdefault(check, {})
+                for how, c in seen.items():
+                    m[how] = m.get(how, 0) + c
+    path = os.path.join(state, "falsified.json")
+    if not out and os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            out = json.load(f)
+    return out
+
+
+def falsified_part(found, world):
+    if not found:
+        return []
+    from .loansim_env import falsification as names
+    b = ['<h2>ทุจริตที่ผ่านอนุมัติ: อะไรเท็จ และเท็จแบบไหน</h2>'
+         '<p class="dim">นับทั้งการรัน หนึ่งใบสมัครมีของเท็จได้หลายอย่าง · เป็นการจำแนกเคสในโลกจำลอง ไม่มีเอกสารจริงและไม่มีวิธีทำ · "ทำไมถึงไม่ถูกจับ" นับเฉพาะใบที่อนุมัติ</p>']
+    for doc, title in ((True, "เอกสารที่เท็จ"), (False, "กลโกงที่ไม่ต้องมีเอกสารเท็จ")):
+        some = sorted((x for x in found.items() if (x[0].split("|")[0] in names.DOCUMENT_ITEMS) == doc), key=lambda x: -x[1]["approved"])
+        b.append(f"<h3>{title}</h3><div class=wide><table class=words><tr><th>สิ่งที่เท็จ</th><th>เท็จแบบไหน</th><th>พบ (ใบ)</th><th>ผ่านอนุมัติ</th><th>ทำไมถึงไม่ถูกจับ</th><th>การตรวจที่จับได้ ในใบที่ผ่าน</th></tr>")
+        for k, v in some:
+            item, method = k.split("|")
+            total = max(1, v["approved"])
+            why = "<br>".join(f"{names.GAPS[g]} {c / total:.0%}" for g, c in sorted(v["gaps"].items(), key=lambda x: -x[1]))
+            tests = "<br>".join(f"{CHECKS.get(c, c)}: " + ", ".join(f"{HOW[h]} {n / sum(seen.values()):.0%}" for h, n in sorted(seen.items(), key=lambda x: -x[1]))
+                                for c, seen in v["checks"].items())
+            b.append(f'<tr><td>{names.ITEMS[item]}</td><td>{names.METHODS[method]}</td><td>{v["n"]:,}</td><td>{v["approved"]:,} ({v["approved"] / v["n"]:.0%})</td><td>{why or "–"}</td><td>{tests or "–"}</td></tr>')
+        b.append("</table></div>")
+    if world.split("-")[-1].startswith(("v1", "v2", "v3")):
+        b.append('<p class="dim">ในตัวจำลองรุ่นนี้ แผนที่เลือก "แก้เอกสาร" ร่วมกับกลโกงที่ไม่ต้องใช้เอกสารเท็จ มักไม่มีเอกสารใดเปลี่ยนจริง ตารางจึงนับเฉพาะของที่เท็จจริง ๆ</p>')
+    return b
+
+
 def situations_part(path):
     if not os.path.exists(path):
         return []
@@ -193,6 +240,7 @@ def write_report(state):
         b.append(f'<h2>ผลสอบเรื่องหนี้เสีย: เริ่มที่ {debt[0]["exam_bad_payers_found_rate"]:.0%} ล่าสุด {debt[-1]["exam_bad_payers_found_rate"]:.0%}</h2>'
                  f'<p class="dim">ในข้อสอบชุดเดียวกัน มีคนที่ผ่านเกณฑ์ปกติแต่จะเป็นหนี้เสีย {debt[-1]["exam_bad_payers"]:,} คน เส้นนี้คือสัดส่วนที่เจ้าหน้าที่ชี้ตัวได้ เมื่อยอมปฏิเสธคนที่จะจ่ายครบ 10% เท่ากันทุกครั้ง ช่วงแรกยังเป็นศูนย์เพราะต้องรอผลการผ่อน 6 เดือน</p>'
                  + exam_chart([([(r["total_cases"], r["exam_bad_payers_found_rate"]) for r in debt], 1, "")]) + '<p class="dim">แกนนอน: จำนวนใบสมัครสะสมในการรัน</p>')
+    b += falsified_part(falsified(rows, state), env)
     b += situations_part(os.path.join(state, "economy.json"))
     if "officer_points" in rows[0]:
         t = lambda k: sum(r[k] for r in rows)
