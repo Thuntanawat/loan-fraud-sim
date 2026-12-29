@@ -22,6 +22,7 @@ METHODS = {
     "content_fabricated": "เอกสารถูกทำขึ้นเอง แม้ตัวเลขตรงความจริง",
     "issuer_did_not_issue": "อ้างนายจ้างที่ไม่ได้จ้างและไม่ได้ออกเอกสารให้",
     "owner_altered": "ชื่อเจ้าของถูกเปลี่ยนเป็นผู้กู้",
+    "lien_hidden": "ลบภาระผูกพันออกจากเอกสาร",
     "belongs_to_other": "เป็นของบุคคลอื่น",
     "genuine_by_collusion": "ออกโดยผู้ออกตัวจริงที่ร่วมมือ แต่เนื้อหาเท็จ",
     "genuine_but_staged": "เอกสารจริง แต่รายได้ในช่วงนั้นถูกสร้างไว้ล่วงหน้า",
@@ -47,6 +48,7 @@ FINDING = {
     ("registry_lookup", "ownership_statement"): ("owner_matches", False),
     ("registry_lookup", "vehicle_registration"): ("owner_matches", False),
     ("registry_lookup", "title_deed"): ("owner_matches", False),
+    # เอกสารสิทธิ์ที่ลบภาระผูกพันแยกตรวจใน add()
     ("registry_lookup", "lien_statement"): ("lien_found", True),
     ("field_visit", "ownership_statement"): ("collateral_seen", False),
     ("field_visit", "vehicle_registration"): ("collateral_seen", False),
@@ -58,7 +60,7 @@ FINDING = {
 def describe_falsification(application, truth, verifications, cfg, documents_added=()):
     """คืนรายการสิ่งที่เท็จของใบทุจริต 1 ใบ (ใบสุจริตได้ list ว่าง)
 
-    แผน document_forgery เดี่ยว ๆ อาจได้ list ว่าง: ในโลก v1/v2 ไม่มีเอกสารใดเปลี่ยนจริง และใน v2_1/v3 เมื่อไม่มีเอกสารรายได้
+    ก่อน v4 แผน document_forgery ที่ไม่มีเรื่องเท็จอื่นให้ปลอมอาจไม่มีเอกสารใดเปลี่ยนจริง ตั้งแต่ v4 ทุกแผนระบุเอกสารเสมอ
     """
     if not truth["is_fraud"]:
         return []
@@ -68,6 +70,9 @@ def describe_falsification(application, truth, verifications, cfg, documents_add
     checks = latest_checks(verifications)
     raised = {r["code"] for r in assess(app, verifications, cfg)["signals"]}
     out = []
+    exact = truth.get("true_altered_documents")          # มีใน profile v4: รู้แน่ว่าฉบับไหน ไม่ต้องอนุมาน
+    altered = {d["doc_type"]: d["method"] for d in exact or ()}
+    original = {d["doc_type"] for d in application["documents"]}
 
     def add(item, method, fraud_type, by_checks=(), by_signals=(), declared=None, actual=None, certain=True):
         detection = {}
@@ -83,6 +88,8 @@ def describe_falsification(application, truth, verifications, cfg, documents_add
                     hit = any(kind in kinds for kinds in v["findings"]["matched_on"].values())
                 elif check == "credit_bureau":
                     hit = "DEBT_UNDISCLOSED" in raised
+                elif method == "lien_hidden":
+                    hit = v["findings"]["lien_found"]
                 elif (check, item) in FINDING:
                     key, bad = FINDING[(check, item)]
                     hit = v["findings"][key] is bad
@@ -125,18 +132,24 @@ def describe_falsification(application, truth, verifications, cfg, documents_add
         for t, amount in incomes.items():
             # เอกสารที่ถูกแก้จะใกล้ตัวเลขที่แจ้ง เอกสารที่ไม่ถูกแก้จะใกล้รายได้จริง
             near_declared = abs(log(amount / declared)) < abs(log(amount / true))
+            known = exact is not None and t in original
+            if known:
+                near_declared = t in altered
             if fake_job and t == "salary_slip":
                 add(t, "issuer_did_not_issue", "occupation_fabrication", ["employer_callback", "income_crosscheck"], tamper,
                     amount, true)
-            elif inflated and "document_forgery" in types and near_declared:
+            elif inflated and "document_forgery" in types and near_declared and altered.get(t) != "content_fabricated":
                 changed = True
-                add(t, "figures_altered", "document_forgery", ["income_crosscheck"], tamper, amount, true, gap > 0.25)
+                add(t, "figures_altered", "document_forgery", ["income_crosscheck"], tamper, amount, true, known or gap > 0.25)
         if inflated and not changed:
             add("income_statement", "false_statement", "income_inflation", ["income_crosscheck"], ["INCOME_DOC_MISMATCH"],
                 declared, true)
-    elif types == {"document_forgery"} and cfg["world"].get("forgery_always_traces"):
+    elif exact is None and types == {"document_forgery"} and cfg["world"].get("forgery_always_traces"):
         for t, amount in incomes.items():   # ข้อมูลไม่บอกว่าฉบับไหน จึงไม่แน่นอน
             add(t, "content_fabricated", "document_forgery", (), tamper, amount, true, False)
+    for t, method in altered.items():
+        if method == "content_fabricated":
+            add(t, method, "document_forgery", (), tamper, incomes.get(t), true)
     if fake_job:
         add("occupation_statement", "false_statement", "occupation_fabrication", ["employer_callback"], ["DOC_MISSING"],
             person["occupation"], truth["true_occupation"])
@@ -158,7 +171,11 @@ def describe_falsification(application, truth, verifications, cfg, documents_add
         else:
             add("ownership_statement", "false_statement", "ownership_fraud", checks_owner, ["OWNER_DOC_MISMATCH"])
     if truth["true_lien"]:
-        add("lien_statement", "omission", "ownership_fraud", ["registry_lookup"])
+        title = next((t for t, m in altered.items() if m == "lien_hidden"), None)
+        if title:
+            add(title, "lien_hidden", "ownership_fraud", ["registry_lookup"], tamper)
+        else:
+            add("lien_statement", "omission", "ownership_fraud", ["registry_lookup"])
     if "appraiser_collusion" in types:
         add("appraisal_report", "genuine_by_collusion", "appraiser_collusion", ["second_appraisal"], ["APPRAISAL_GAP"], value, real)
     if "collateral_overvaluation" in types:

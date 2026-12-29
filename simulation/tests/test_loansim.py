@@ -13,7 +13,7 @@ from loansim.codes import CHECK_TYPES, COLLATERAL_TYPES, FRAUD_TYPES, FRAUD_TYPE
 from loansim.finance import installment, irr
 
 
-@pytest.fixture(scope="module", params=[None, "v2", "v2_1", "v3"])
+@pytest.fixture(scope="module", params=[None, "v2", "v2_1", "v3", "v4"])
 def batch(request):
     data = run_batch(1500, 0.4, BaselineOfficer, load_config(profile=request.param), seed=3)
     data["fraud_types"] = fraud_types(load_config(profile=request.param))
@@ -153,7 +153,7 @@ def test_assess_reports_policy_without_fraud_verdict():
     assert set(a) == {"metrics", "policy_failures", "signals", "adverse", "missing_documents"}
 
 
-@pytest.mark.parametrize("profile", [None, "v2", "v2_1", "v3"])
+@pytest.mark.parametrize("profile", [None, "v2", "v2_1", "v3", "v4"])
 def test_checkpoint_resumes_exactly(profile):
     cfg = load_config(profile=profile)
     cfg["world"]["retention"] = 200     # ให้มีการลืมใบเก่าทั้งก่อนและหลัง checkpoint
@@ -459,3 +459,24 @@ def test_detection_states():
     item = describe(sim, plan("appraiser_collusion"))[0]
     assert item["detection"] == {"second_appraisal": "not_run"} and item["gap"] == "not_checked"
     assert describe(sim, plan("strategic_default"))[0]["gap"] == "no_direct_check"
+
+
+@pytest.mark.parametrize("other", [None, *(t for t in FRAUD_TYPES + FRAUD_TYPES_V2 + FRAUD_TYPES_V3 if t != "document_forgery")])
+def test_v4_forgery_always_names_a_document_and_leaves_a_trace(other):
+    sim = LoanSim(load_config(profile="v4"), 7)
+    manipulations = plan("document_forgery", 0.3) + (plan(other, 0.6) if other else [])
+    tamper = []
+    for _ in range(60):
+        apps, truths = sim.fraud_applications(manipulations)
+        for app, truth in zip(apps, truths):
+            docs = {d["document_id"]: d for d in app["documents"]}
+            changed = truth["true_altered_documents"]
+            assert changed or other == "identity_misuse"
+            assert all(docs[c["document_id"]]["doc_type"] == c["doc_type"] for c in changed)
+            tamper += [docs[c["document_id"]]["scan"]["tamper_score"] for c in changed]
+            named = {(i["item"], i["method"]) for i in describe_falsification(app, truth, [], sim.cfg)}
+            for c in changed:
+                assert (c["doc_type"], c["method"]) in named
+            assert any(i["is_document"] for i in describe_falsification(app, truth, [], sim.cfg))
+    if tamper:
+        assert sum(tamper) / len(tamper) > 0.17 + 0.12

@@ -84,6 +84,12 @@
   "date": "2026-12-29"
  },
  {
+  "id": "r-simulation-runs-v4-current-seed7-n2000-falsification-report",
+  "group": "รายละเอียดการปลอม (เจ้าหน้าที่ใช้กฎตายตัว)",
+  "title": "อะไรปลอม และทำไมถึงผ่าน: โลก v4 เศรษฐกิจปัจจุบัน (v4_current-seed7-n2000)",
+  "date": "2026-12-29"
+ },
+ {
   "id": "r-simulation-runs-v3-recession-seed7-n2000-falsification-report",
   "group": "รายละเอียดการปลอม (เจ้าหน้าที่ใช้กฎตายตัว)",
   "title": "อะไรปลอม และทำไมถึงผ่าน: โลก v3 เศรษฐกิจถดถอย (v3_recession-seed7-n2000)",
@@ -117,6 +123,12 @@
   "id": "r-simulation-runs-seed7-n1000-r2-falsification-report",
   "group": "รายละเอียดการปลอม (เจ้าหน้าที่ใช้กฎตายตัว)",
   "title": "อะไรปลอม และทำไมถึงผ่าน: โลก v1 (seed7-n1000-r2)",
+  "date": "2026-12-29"
+ },
+ {
+  "id": "r-simulation-runs-v4-current-seed7-n2000",
+  "group": "ผลรันระบบจำลอง (เจ้าหน้าที่ใช้กฎตายตัว)",
+  "title": "โลก v4 เศรษฐกิจปัจจุบัน (v4_current-seed7-n2000)",
   "date": "2026-12-29"
  },
  {

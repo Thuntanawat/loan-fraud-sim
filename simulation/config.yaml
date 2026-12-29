@@ -254,3 +254,10 @@ profiles:
   v3_normal:    {extends: v3, economy: {fixed_phase: normal}}
   v3_current:   {extends: v3, economy: {fixed_phase: current}}
   v3_recession: {extends: v3, economy: {fixed_phase: recession}}
+  v4:                              # v3 ที่ document_forgery ทุกแผนระบุเอกสารที่ปลอมและทิ้งร่องรอยเสมอ
+    extends: v3
+    world:
+      forgery_names_documents: true
+  v4_normal:    {extends: v4, economy: {fixed_phase: normal}}
+  v4_current:   {extends: v4, economy: {fixed_phase: current}}
+  v4_recession: {extends: v4, economy: {fixed_phase: recession}}

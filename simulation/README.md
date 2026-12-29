@@ -80,6 +80,10 @@ outcome = make_outcome(app, truth, decisions, verifications, sim.cfg, repayment=
 - ชุด `v3_*-seed7-n2000` ใช้ seed เดียวกัน จึงมี ID ซ้ำกันบางส่วน (221 ใบ). ถ้าจะรวมหลายชุดไปฝึกโมเดล ให้รันใหม่ด้วย `--seed` คนละค่า
 - ยังไม่นับค่างวดของใบอื่นที่คนเดียวกันได้อนุมัติ และไม่มีต้นทุนเงินทุน
 
+## โลก v4: ปลอมเอกสารต้องมีเอกสารที่ปลอม
+
+`profile="v4"` (และ `v4_normal`, `v4_current`, `v4_recession`) คือ v3 ที่ทุกแผน `document_forgery` มีเอกสารเปลี่ยนจริงอย่างน้อย 1 ฉบับ (หรือใช้บัตรของผู้อื่นเมื่อคู่กับ `identity_misuse`) มีร่องรอยใน `tamper_score` และบันทึกไว้ใน `true_altered_documents`. ใน v1–v3 ถ้าใช้คู่กับแผนที่ไม่มีข้อมูลเท็จในเอกสาร เช่น `strategic_default`, `loan_stacking`, `double_pledge`, `nominee_borrower` จะไม่มีเอกสารใดเปลี่ยนและไม่มีร่องรอย. งานใหม่ให้ใช้ v4
+
 ## อะไรปลอม ปลอมแบบไหน
 
 `describe_falsification(application, truth, verifications, cfg, documents_added=())` คืนรายการสิ่งที่เท็จของใบทุจริตแต่ละใบ ใช้ได้ทุก profile และกับข้อมูลที่รันไปแล้ว เพราะคำนวณจาก record เดิม. ผลลัพธ์เป็นเฉลย ห้ามให้เจ้าหน้าที่เห็น

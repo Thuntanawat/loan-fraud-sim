@@ -253,9 +253,11 @@
 ```
 
 - `item`: เอกสาร `salary_slip, bank_statement, income_certificate, national_id_card, vehicle_registration, title_deed, appraisal_report, employer_confirmation` · ไม่ใช่เอกสาร `income_statement, occupation_statement, ownership_statement, lien_statement, debt_statement, condition_statement, other_applications, borrower_role, repayment_intent`
-- `method`: `figures_altered, content_fabricated, issuer_did_not_issue, owner_altered, belongs_to_other, genuine_by_collusion, genuine_but_staged, value_inflated, false_statement, omission, condition_hidden, same_collateral_reused, parallel_loans, acting_for_other, no_intent_to_repay`
+- `method`: `figures_altered, content_fabricated, issuer_did_not_issue, owner_altered, lien_hidden, belongs_to_other, genuine_by_collusion, genuine_but_staged, value_inflated, false_statement, omission, condition_hidden, same_collateral_reused, parallel_loans, acting_for_other, no_intent_to_repay`
 - `detection`: ผลของการตรวจแต่ละอย่างที่พบเรื่องนี้ได้ `caught, missed, inconclusive, not_run` · `signals`: สัญญาณในใบสมัครขึ้นหรือไม่
 - `gap`: `found, checked_but_missed, not_checked, no_direct_check` ใช้ตอบว่าทำไมใบที่อนุมัติจึงผ่าน
+- (v4) ground truth ของใบที่ปลอมเอกสารมี `true_altered_documents`: list ของ `document_id, doc_type, method` ที่ปลอมจริงตอนยื่น
+- ก่อน v4 แผนที่มี `document_forgery` อาจไม่มีเอกสารใดเปลี่ยนจริง ให้ยึด `items` ไม่ใช่ `fraud_types`
 - `certain: false` = อนุมานได้ไม่ชัดว่าฉบับไหนถูกแก้ · `declared`/`actual` เป็นตัวเลข ข้อความ หรือ null
 
 ## ประวัติ

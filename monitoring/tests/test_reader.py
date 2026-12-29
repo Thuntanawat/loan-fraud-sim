@@ -110,6 +110,8 @@ class T(unittest.TestCase):
         self.assertEqual([x[:3] for x in f([own("A")], ["ownership_fraud"])], [["title_deed", "owner_altered", 0]])
         self.assertEqual(f([own("B")], ["ownership_fraud"]), [])   # เอกสารจริงที่เผยว่าคนอื่นเป็นเจ้าของ
         self.assertEqual(f([inc(10000)], ["document_forgery", "strategic_default"]), [])
+        exact = {**t, "true_altered_documents": [{"document_id": "D", "doc_type": "title_deed", "method": "lien_hidden"}]}
+        self.assertEqual([x[:2] for x in f([inc(15000), {**own("A"), "document_id": "D"}], ["income_inflation", "document_forgery"], exact)], [["title_deed", "lien_hidden"]])
 
     def test_exams_average_over_seeds(self):
         p = self.d / "e.json"

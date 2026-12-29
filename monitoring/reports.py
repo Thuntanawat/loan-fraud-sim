@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RUNS = {"v3_current": "โลก v3 เศรษฐกิจปัจจุบัน", "v3_normal": "โลก v3 เศรษฐกิจปกติ", "v3_recession": "โลก v3 เศรษฐกิจถดถอย", "v2_1": "โลก v2.1", "v2": "โลก v2"}
+RUNS = {"v4_current": "โลก v4 เศรษฐกิจปัจจุบัน", "v4_normal": "โลก v4 เศรษฐกิจปกติ", "v4_recession": "โลก v4 เศรษฐกิจถดถอย", "v3_current": "โลก v3 เศรษฐกิจปัจจุบัน", "v3_normal": "โลก v3 เศรษฐกิจปกติ", "v3_recession": "โลก v3 เศรษฐกิจถดถอย", "v2_1": "โลก v2.1", "v2": "โลก v2"}
 
 
 def version(name):

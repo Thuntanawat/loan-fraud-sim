@@ -419,9 +419,21 @@ class LoanSim:
             missing.add("salary_slip")
         elif rng.random() < w["honest_missing_doc_rate"]:
             missing.add(rng.choice(["house_registration", "bank_statement", "collateral_photo", "income_certificate"]))
+        exact = w.get("forgery_names_documents") and forged is not None
+        if exact:   # แผนที่ปลอมเอกสารต้องมีเอกสารนั้นยื่นมาด้วย
+            hidden["altered"] = []
+            missing -= set(INCOME_DOCS)
         hidden["no_slip"] = "salary_slip" in missing   # ขอเพิ่มทีหลังก็ยังหาไม่ได้
         first = {"app": app, "truth": truth, "hidden": hidden, "settled": {}}
         app["documents"] = [self._document(t, app, truth, hidden) for t in required_documents(app) if t not in missing]
+        if exact and not hidden["altered"] and "identity_misuse" not in plan:
+            for i, d in enumerate(app["documents"]):   # สุ่มแล้วไม่ถูกปลอมเลย จึงปลอมฉบับแรกที่เกี่ยวข้อง
+                again = self._document(d["doc_type"], app, truth, hidden, force=True)
+                if hidden["altered"]:
+                    app["documents"][i] = again
+                    break
+        if exact:
+            truth["true_altered_documents"] = copy.deepcopy(hidden["altered"])
 
         recs = [first]
         if "double_pledge" in plan and not self._v2:
@@ -489,11 +501,12 @@ class LoanSim:
         return {"area_sqwah": area, "usable_area_sqm": sqm, "building_age": age, "condition": condition,
                 "title_deed_type": "chanote"}, value
 
-    def _document(self, doc_type, app, truth, hidden):
+    def _document(self, doc_type, app, truth, hidden, force=False):
         rng, person, forgery = self._rng, app["applicant"], hidden["forgery"]
-        forged = forgery is not None and rng.random() < 0.4 + 0.6 * forgery
+        forged = forgery is not None and (force or rng.random() < 0.4 + 0.6 * forgery)
         relevant = False   # เอกสารนี้ต้องแก้จึงจะตรงกับที่แจ้งหรือไม่
         fields, issuer, holder = {}, "หน่วยงานจำลอง", person["national_id"]
+        method = None      # ประเภทการปลอม ใช้บันทึกในเฉลยเท่านั้น
         if doc_type in INCOME_DOCS:
             plan = hidden["plan"]
             relevant = (("income_inflation" in plan or "occupation_fabrication" in plan)
@@ -503,16 +516,32 @@ class LoanSim:
             issuer = person["employer_name"] if doc_type == "salary_slip" else "ผู้ออกเอกสารจำลอง"
         elif doc_type in ("vehicle_registration", "title_deed"):
             relevant = not truth["true_owner"]
+            method = "owner_altered"
             fields = {"registration_no": app["collateral"]["registration_no"],
                       "owner_national_id": hidden["other_id"] if relevant and not forged else person["national_id"]}
         elif doc_type == "national_id_card":
             relevant = "identity_misuse" in hidden["plan"]
-        if (forged and doc_type in INCOME_DOCS and set(hidden["plan"]) == {"document_forgery"}
+        if self.cfg["world"].get("forgery_names_documents"):
+            # แต่ละแผนต้องมีเอกสารเป้าหมาย: ภาระผูกพัน = เอกสารสิทธิ์, ไม่มีเป้าหมายอื่น = เอกสารรายได้
+            if doc_type in ("vehicle_registration", "title_deed") and forged and not relevant and truth["true_lien"]:
+                relevant, method = True, "lien_hidden"
+            elif doc_type in INCOME_DOCS:
+                plan = hidden["plan"]
+                other_target = truth["true_lien"] or not truth["true_owner"] or "identity_misuse" in plan
+                method = "figures_altered" if "income_inflation" in plan and relevant else "content_fabricated"
+                if doc_type == "salary_slip" and relevant and "occupation_fabrication" in plan:
+                    method = "issuer_did_not_issue"
+                if forged and not relevant and not other_target:
+                    relevant = True
+        elif (forged and doc_type in INCOME_DOCS and set(hidden["plan"]) == {"document_forgery"}
                 and self.cfg["world"].get("forgery_always_traces")):
             relevant = True   # ตัวเลขตรงความจริง แต่ตัวเอกสารถูกทำขึ้น
         mean = 0.25 + 0.4 * (forgery or 0) if relevant and (forged or doc_type == "national_id_card") else 0.17
         issued = datetime.fromisoformat(app["submitted_at"]) - timedelta(days=rng.randint(1, 30))
-        return {"document_id": self._hex("DOC-"), "doc_type": doc_type, "issuer": issuer,
+        document_id = self._hex("DOC-")
+        if relevant and forged and method and "altered" in hidden:
+            hidden["altered"].append({"document_id": document_id, "doc_type": doc_type, "method": method})
+        return {"document_id": document_id, "doc_type": doc_type, "issuer": issuer,
                 "issued_date": issued.date().isoformat(), "holder_national_id": holder, "fields": fields,
                 "scan": {"tamper_score": round(rng.betavariate(12 * mean, 12 * (1 - mean)), 3),
                          "legibility": round(rng.betavariate(18, 2), 3)}}

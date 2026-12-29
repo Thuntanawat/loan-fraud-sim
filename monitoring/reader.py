@@ -46,6 +46,7 @@ def features(app, vers, metrics, cfg):
 
 
 INCOME_DOCS = {"salary_slip": 1.15, "income_certificate": 1.15, "bank_statement": 1.25}   # สูงกว่ารายได้จริงเกินนี้ = เกินความคลาดเคลื่อนปกติ
+ALTERED = {"figures_altered": "income_crosscheck", "issuer_did_not_issue": "employer_callback", "owner_altered": "registry_lookup", "lien_hidden": "registry_lookup"}
 STATE = {"pass": 1, "inconclusive": 2, "fail": 3}   # 0 = ไม่ได้ตรวจ
 
 
@@ -61,6 +62,9 @@ def false_documents(docs, truth, kinds, vers):
         old = found.get((doc, how))
         found[doc, how] = [doc, how, seen.get(check, 0), score if not old or old[3] is None else max(old[3], score or 0)]
 
+    exact = truth.get("true_altered_documents")   # ตั้งแต่โลก v4 บันทึกว่าใบไหนถูกแก้ จึงไม่ต้องอนุมาน
+    for a in exact or []:
+        put(a["doc_type"], a["method"], ALTERED.get(a["method"]), next((d for d in docs if d.get("document_id") == a.get("document_id")), None))
     for d in docs:
         t, f = d.get("doc_type"), d.get("fields") or {}
         if t in INCOME_DOCS:
@@ -70,15 +74,15 @@ def false_documents(docs, truth, kinds, vers):
                 put(t, "issuer_did_not_issue", "employer_callback", d)
             elif "staged_income" in kinds:
                 put(t, "genuine_but_staged", "income_crosscheck", d)
-            elif "document_forgery" in kinds and kinds & {"income_inflation", "occupation_fabrication"} and truth.get("true_monthly_income") and (f.get("monthly_income") or 0) > truth["true_monthly_income"] * INCOME_DOCS[t]:
+            elif exact is None and "document_forgery" in kinds and kinds & {"income_inflation", "occupation_fabrication"} and truth.get("true_monthly_income") and (f.get("monthly_income") or 0) > truth["true_monthly_income"] * INCOME_DOCS[t]:
                 put(t, "figures_altered", "income_crosscheck", d)
         elif t in ("vehicle_registration", "title_deed"):
             # ความจริงคือคนอื่นเป็นเจ้าของ แต่เอกสารเป็นชื่อผู้กู้
-            if truth.get("true_owner") == 0 and f.get("owner_national_id") and f["owner_national_id"] == d.get("holder_national_id"):
+            if exact is None and truth.get("true_owner") == 0 and f.get("owner_national_id") and f["owner_national_id"] == d.get("holder_national_id"):
                 put(t, "owner_altered", "registry_lookup", d)
         elif t == "national_id_card" and "identity_misuse" in kinds:
             put(t, "belongs_to_other", "identity_check", d)
-    if kinds == {"document_forgery"}:   # โลก v2.1 ขึ้นไปทิ้งร่องรอยไว้ แต่ไม่ได้บันทึกว่าใบไหน
+    if exact is None and kinds == {"document_forgery"}:   # โลก v2.1 ขึ้นไปทิ้งร่องรอยไว้ แต่ไม่ได้บันทึกว่าใบไหน
         put("income_doc", "content_fabricated", None)
     if "appraiser_collusion" in kinds:
         put("appraisal_report", "genuine_by_collusion", "second_appraisal")
@@ -151,7 +155,7 @@ class RunReader:
         for d in self._new("doc"):   # เอกสารที่ผู้กู้ส่งเพิ่มก่อนตัดสินรอบสุดท้าย
             self.doc.setdefault(d["application_id"], []).extend(d.get("documents") or [])
         for t in self._new("tru"):
-            self.tru[t["application_id"]] = {k: t.get(k) for k in ("true_monthly_income", "true_owner")}
+            self.tru[t["application_id"]] = {k: t.get(k) for k in ("true_monthly_income", "true_owner", "true_altered_documents")}
         for v in self._new("ver"):
             self.ver.setdefault(v["application_id"], []).append(v)
         for d in self._new("dec"):
@@ -217,6 +221,12 @@ class DbReader:
                 c[1] += r["n"]
         return {"types": types, "sets": {k: v for k, v in sets.items() if min(v[0][1], v[2][1]) >= 20}}
 
+    @staticmethod
+    def truth(get):
+        t = dict(get("*", "truth_label")[0])
+        more = json.loads(t.get("extra_json") or "{}")
+        return {**{k: t.get(k) for k in ("true_monthly_income", "true_owner")}, "true_altered_documents": more.get("true_altered_documents")}
+
     def poll(self, limit=5000):
         rows = []
         for o in self.con.execute(
@@ -235,8 +245,8 @@ class DbReader:
                    "applicant": {"occupation": o["occupation"], "months_in_job": o["months_in_job"]},
                    "collateral": {"type": o["collateral_type"], "appraisal": {
                        "appraised_value": o["appraised_value"], "reference_value": o["reference_value"]}},
-                   "documents": [{"scan": {"tamper_score": d["tamper_score"]}, "doc_type": d["doc_type"], "holder_national_id": d["holder_national_id"],
-                                  "fields": json.loads(d["fields_json"] or "{}")} for d in get("tamper_score, doc_type, holder_national_id, fields_json", "obs_document")]}
+                   "documents": [{"document_id": d["document_id"], "scan": {"tamper_score": d["tamper_score"]}, "doc_type": d["doc_type"], "holder_national_id": d["holder_national_id"],
+                                  "fields": json.loads(d["fields_json"] or "{}")} for d in get("document_id, tamper_score, doc_type, holder_national_id, fields_json", "obs_document")]}
             dec = {"decided_at": o["decided_at"], "decided_by": o["decided_by"], "approved_amount": o["approved_amount"],
                    "reasons": [dict(r) for r in self.con.execute(
                        "SELECT code, config_key FROM obs_decision_reason WHERE run_id = ? AND decision_id = ? AND code = 'OFFICER_RULE'",
@@ -244,7 +254,7 @@ class DbReader:
                    "metrics": {k: o[k] for k in ("ltv", "dsr", "irr")}}
             out = {"case_id": o["case_id"], "is_fraud": o["is_fraud"], "result": o["result"], "winner": o["winner"],
                    "fraud_types": sorted(x[0] for x in get("fraud_type", "truth_manipulation")),
-                   "truth": dict(get("true_monthly_income, true_owner", "truth_label")[0]),
+                   "truth": self.truth(get),
                    "eligible_on_truth": o["eligible_on_truth"] if "eligible_on_truth" in o.keys() else None,
                    "decisive_codes": json.loads(o["decisive_codes"]), "loss_exposure_thb": o["loss_exposure_thb"]}
             row = to_round(app, [dict(v) for v in get("check_type, result, completed_at", "obs_verification")], dec, out, self.cfg)
