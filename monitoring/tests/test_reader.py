@@ -4,7 +4,7 @@ import json, sqlite3, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from reader import FILES, DbReader, RunReader, read_exams, read_points
+from reader import FILES, DbReader, RunReader, read_exams, read_history, read_points
 
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 KB = ROOT.parent / "knowledge"
@@ -70,6 +70,23 @@ class T(unittest.TestCase):
         new = {"total_cases": 2000, "cases": 1000, "fraud": 400, "customer_points": 90.123, "officer_points": 300}
         p.write_text(json.dumps({"total_cases": 1000, "cases": 1000, "fraud": 1}) + "\n" + json.dumps(new) + "\n" + '{"total_c')
         self.assertEqual(read_points(p), [{"z": 2000, "n": 1000, "fraud": 400, "c": 90.12, "o": 300}])
+
+    def test_history_joins_versions_and_current_run_once(self):
+        b = self.d / "agents" / "results"
+        def put(folder, at, n=2, **kw):
+            folder.mkdir(parents=True, exist_ok=True)
+            rows = [{"at": at, "cases": 1000, "fraud": 400, "fraud_approved": 100, "honest_eligible": 300, **kw}] * n
+            (folder / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows) + '{"half')
+        put(b, "2026-01-01")
+        put(b / "v2", "2026-01-02", false_alarm=30)
+        (b / "v2" / "report.html").write_text("เส้นประ: เพดาน 10%", encoding="utf-8")
+        (b / "v2" / "evaluation.json").write_text(json.dumps([{"customer": "c", "officer": o, "environment": "loansim-v2_1", "seeds": 3} for o in "ab"]))
+        put(self.d / "live", "2026-01-03", false_alarm=30)
+        h = read_history(self.d, {"v2": "x"}, self.d / "live" / "metrics.jsonl", points=1)
+        self.assertEqual([(r["id"], r["world"], r["limit"], r["note"]) for r in h["runs"]], [("v1", None, None, None), ("v2", "v2.1", 10, "x"), ("now", None, None, None)])
+        self.assertEqual([r["rows"] for r in h["runs"][:2]], [[[2000, 800, 200, 600, None]], [[2000, 800, 200, 600, 60]]])
+        self.assertEqual([r["officer"] for r in h["fair"]["rows"]], ["a", "b"])
+        self.assertEqual(len(read_history(self.d, None, b / "v2" / "metrics.jsonl")["runs"]), 2)
 
     def test_exams_average_over_seeds(self):
         p = self.d / "e.json"

@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import reports
-from reader import FILES, DbReader, RunReader, read_exams, read_points, read_rules
+from reader import FILES, DbReader, RunReader, history_files, read_exams, read_history, read_points, read_rules
 
 HERE = Path(__file__).resolve().parent
 PAGE = 4000
@@ -90,14 +90,16 @@ class Store:
         folder = Path(self.args.state) if self.args.state else self.run.parent if self.run and self.run.is_file() else None
         files = {"rules": (read_rules, "rules.json"), "points": (read_points, "metrics.jsonl"), "exams": (read_exams, "evaluation.json")}
         at = {k: folder / name for k, (_, name) in files.items() if folder and (folder / name).exists()}
-        v = "|".join(str(p.stat().st_mtime_ns) for p in at.values()) or "0"
+        old = history_files(self.args.reports)
+        v = "|".join(str(p.stat().st_mtime_ns) for p in [*at.values(), *old.values()]) or "0"
         # ความก้าวหน้าคำนวณจากทุกเคส จึงทำใหม่ไม่เกินนาทีละครั้ง
         at_seq, now = (self.epoch, self.seq), time.time()
         if at_seq[0] != (self.prog[0] or (0,))[0] or (at_seq != self.prog[0] and now - self.prog[1] > 60):
             self.prog = at_seq, now, self.reader.progress() if isinstance(self.reader, DbReader) else None
         v += f"|{self.prog[0]}"
         if v != self.side_v:
-            side = {**{k: files[k][0](p) for k, p in at.items()}, "progress": self.prog[2]}
+            side = {**{k: files[k][0](p) for k, p in at.items()}, "progress": self.prog[2],
+                    "history": read_history(self.args.reports, self.cfg.get("history_notes"), at.get("points"))}
             with self.lock:
                 self.side, self.side_v = side, v
 
@@ -131,7 +133,7 @@ def main():
     p.add_argument("--runs", default=HERE.parent / "simulation" / "runs", help="โฟลเดอร์ runs หรือโฟลเดอร์ run เดียว")
     p.add_argument("--db", help="ไฟล์ฐานข้อมูล knowledge (SQLite) บนดิสก์ของเครื่องนี้")
     p.add_argument("--state", help="โฟลเดอร์ที่มี rules.json และ metrics.jsonl ของ duel (ปกติใช้โฟลเดอร์เดียวกับ --db)")
-    p.add_argument("--reports", default=HERE.parent, help="โฟลเดอร์ loan-sim ที่มีรายงานสำหรับเมนู")
+    p.add_argument("--reports", default=HERE.parent, help="โฟลเดอร์ loan-sim ที่มีรายงานสำหรับเมนู และผลของรุ่นก่อน ๆ")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8080)
     a = p.parse_args()

@@ -4,6 +4,7 @@
   1 = พบ, 0 = ตรวจแล้วไม่พบ, ไม่มี key = ไม่ได้ตรวจ (ไม่นับในสถิติ)
 """
 import json
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -211,16 +212,16 @@ def read_rules(path):
 
 
 def read_points(path, keep=2000):
-    """metrics.jsonl ของ duel: คะแนน reward ต่อช่วง นับทุกเคส (รุ่นก่อน 3 ไม่มีคะแนน จะได้ list ว่าง)"""
+    """metrics.jsonl ของ duel: คะแนน reward ต่อช่วง นับทุกเคส (รุ่นก่อน 3 ไม่มีคะแนน จึงไม่มี c, o)"""
     rows = []
     with Path(path).open("rb") as fh:
         for line in fh:
             if not line.endswith(b"\n"):
                 break
             m = json.loads(line)
-            if "customer_points" in m and m.get("cases"):
+            if ("customer_points" in m or "fraud_approved" in m) and m.get("cases"):
                 rows.append({"z": m["total_cases"], "n": m["cases"], "fraud": m["fraud"],
-                             "c": round(m["customer_points"], 2), "o": round(m["officer_points"], 2),
+                             **({"c": round(m["customer_points"], 2), "o": round(m["officer_points"], 2)} if "customer_points" in m else {}),
                              # ผ่านอนุมัติ, ผิดเกณฑ์สินเชื่อทั่วไป, สุจริตที่ควรผ่าน, สุจริตที่ถูกสงสัยผิด
                              **{a: m[b] for a, b in (("k", "fraud_approved"), ("pol", "fraud_policy_reject"),
                                                      ("he", "honest_eligible"), ("fa", "false_alarm"),
@@ -239,3 +240,37 @@ def read_exams(path):
                         "at": [[round(sum(e["cases"] for e in x) / len(x)), round(sum(e["exam_fraud_blocked_rate"] for e in x) / len(x), 4)]
                                for x in zip(*runs)]})
     return out
+
+
+def history_files(root):
+    """ผลที่เก็บไว้ของทุกรุ่น: agents/results/ คือรุ่น 1 และ agents/results/vN/ คือรุ่น N"""
+    base = Path(root) / "agents" / "results"
+    return {("v1" if p.parent == base else p.parent.name): p for p in [base / "metrics.jsonl", *base.glob("v*/metrics.jsonl")] if p.exists()}
+
+
+def read_history(root, notes=None, current=None, points=40):
+    """ประวัติต่อเนื่องของทุกรุ่น เรียงตามเวลาที่รัน แต่ละแถว = [ใบสมัคร, ทุจริต, ทุจริตผ่าน, สุจริตที่ควรผ่าน, สงสัยผิด หรือ null]
+    current = metrics.jsonl ของการรันที่กำลังแสดง ต่อท้ายให้ถ้ายังไม่ได้เก็บเป็นรุ่น"""
+    out, seen, fair = [], set(), None
+    for name, p in [*history_files(root).items(), *([("now", Path(current))] if current and Path(current).exists() else [])]:
+        rows = [json.loads(x) for x in p.read_bytes().splitlines(keepends=True) if x.endswith(b"\n")]
+        rows = [m for m in rows if m.get("cases")]
+        key = rows and (rows[0].get("at"), rows[0]["fraud"], rows[0]["fraud_approved"])
+        if not rows or key in seen:
+            continue
+        seen.add(key)
+        ev, rep, world, limit = p.with_name("evaluation.json"), p.with_name("report.html"), None, None
+        if ev.exists() and isinstance(d := json.loads(ev.read_text(encoding="utf-8")), list) and d:
+            world = d[-1].get("environment", "").replace("loansim-", "").replace("loansim", "v1").replace("_", ".")
+            same = [g for g in d if g.get("customer") == d[-1].get("customer") and g.get("environment") == d[-1].get("environment")]
+            if len(same) > 1 and name != "now":   # สองรุ่นที่แข่งในเงื่อนไขเดียวกันจริง ๆ จากรุ่นล่าสุดที่มี
+                fair = {"in": name, "rows": [{k: g.get(k) for k in ("officer", "seeds", "customer_win_rate", "false_alarm_rate")} for g in same]}
+        if rep.exists() and (m := re.search(r"เพดาน (\d+)%", rep.read_text(encoding="utf-8"))):
+            limit = int(m[1])
+        g = max(1, -(-len(rows) // points))
+        total = lambda c, k: sum(m[k] for m in c) if all(k in m for m in c) else None
+        out.append({"id": name, "world": world, "limit": limit, "note": (notes or {}).get(name), "at": rows[0].get("at"),
+                    "rows": [[total(c, k) for k in ("cases", "fraud", "fraud_approved", "honest_eligible", "false_alarm")]
+                             for c in (rows[i:i + g] for i in range(0, len(rows), g))]})
+    out.sort(key=lambda r: r["at"] or "")
+    return {"runs": out, "fair": fair}

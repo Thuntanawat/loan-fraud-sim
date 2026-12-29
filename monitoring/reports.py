@@ -22,6 +22,7 @@ SOURCES = [
     ("ผลวิเคราะห์", "analysis/report.html", lambda n: "วิเคราะห์ 3 แกน: ทุจริตที่ผ่าน ที่ไม่ผ่าน และสุจริตที่ถูกสงสัย"),
     ("ผลวิเคราะห์", "analysis/results/*/report.md", lambda n: "ตาราง 3 แกน " + version(n)),
     ("การแข่งขันของ Agent", "agents/results/*/report.html", lambda n: "ผลแข่งขัน Agent " + version(n)),
+    ("การแข่งขันของ Agent", "agents/results/report.html", lambda n: "ผลแข่งขัน Agent รุ่น 1"),
     ("เศรษฐกิจและเกณฑ์สินเชื่อ", "simulation/ECONOMY_TH.md", lambda n: "เศรษฐกิจไทยที่ใช้ในโลกจำลอง: แหล่งข้อมูลและสมมติฐาน"),
     ("เศรษฐกิจและเกณฑ์สินเชื่อ", "simulation/RULES_TH.md", lambda n: "เกณฑ์สินเชื่อที่ใช้ในโลกจำลอง"),
     ("ผลรันระบบจำลอง (เจ้าหน้าที่ใช้กฎตายตัว)", "simulation/runs/*/report.md", run_name),

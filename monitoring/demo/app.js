@@ -51,20 +51,23 @@ Object.assign(TH, {
 const th = k => TH[k] || k;   // รหัสใหม่ที่ยังไม่มีคำแปลจะแสดงรหัสเดิม
 const RC = { fraud_approved: 'var(--cust)', fraud_blocked: 'var(--off)', good_approved: 'var(--line)', good_rejected: 'var(--hon)' };
 const demo = document.documentElement.dataset.mode === 'demo', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let rows = [], meta = {}, epoch = 0, last = 0, paused = false, sel = null, selPath = null, selRule = null, rules = null, points = null, prog = null, exams = null, sideV = '', edges = [], fail = 0, lastNew = Date.now();
+let rows = [], meta = {}, epoch = 0, last = 0, paused = false, sel = null, selPath = null, selRule = null, rules = null, points = null, prog = null, exams = null, hist = null, runs = [], pickRunId = null, sideV = '', edges = [], fail = 0, lastNew = Date.now();
 
 /* ---------- รับข้อมูล ---------- */
 let feed = null;
+let demoN = 0;
 async function demoPull() {
   if (!feed) {
-    const r = await fetch('demo_rounds.json');
+    const run = runs.find(x => x.id === pickRunId) || runs[0], r = await fetch(run ? run.file : 'demo_rounds.json');
     if (!r.ok) throw Error(r.status);
-    feed = await r.json(); feed.t0 = Date.now();
+    const id = pickRunId, f = await r.json();
+    if (id !== pickRunId) return demoPull();   // เปลี่ยนรุ่นระหว่างโหลด
+    feed = f; feed.t0 = Date.now(); feed.epoch = ++demoN;
   }
   const upto = Math.min(feed.rounds.length, feed.start + Math.floor((Date.now() - feed.t0) / 1000));
   const seen = feed.rounds.slice(0, upto), t = { n: 0, fraud: 0, ...Stats.money(seen) };
   for (const r of seen) { t.n += r.w || 1; t.fraud += r.fraud * (r.w || 1); }
-  return { epoch: 1, sample: true, demo: true, side: feed.side, side_v: 'demo', label: feed.label, note: feed.note, ended: upto === feed.rounds.length, source: feed.source, totals: t, last: upto, keep: 20000, thresholds: feed.thresholds, rounds: seen.slice(epoch === 1 ? last : 0) };
+  return { epoch: feed.epoch, sample: true, demo: true, side: feed.side, side_v: 'demo' + feed.epoch, label: feed.label, note: feed.note, ended: upto === feed.rounds.length && feed.start < upto, source: feed.source, totals: t, last: upto, keep: 20000, thresholds: feed.thresholds, rounds: seen.slice(epoch === feed.epoch ? last : 0) };
 }
 async function livePull() {
   const r = await fetch(`api/rounds?epoch=${epoch}&after=${last}&side_v=${encodeURIComponent(sideV)}`);
@@ -82,7 +85,7 @@ async function pull() {
       if (rows.length > d.keep) rows = rows.slice(-d.keep);
     }
     const newSide = d.side_v !== sideV;
-    if (newSide) { rules = d.side.rules; points = d.side.points; prog = d.side.progress; exams = d.side.exams; sideV = d.side_v; }
+    if (newSide) { rules = d.side.rules; points = d.side.points; prog = d.side.progress; exams = d.side.exams; hist = d.side.history; sideV = d.side_v; }
     more = last < d.last; meta = d; fail = 0;
     if (!more && (d.rounds.length || reset || newSide)) draw();
   } catch (e) { fail++; }
@@ -129,13 +132,13 @@ function draw() {
   $('wnote').hidden = !V.some(r => r.w);
   $('title').textContent = !V.length ? 'ยังไม่มีผลให้แสดง' : m[0].n ? `ลูกค้าทุจริตผ่านอนุมัติ ${pc(m[0].p)} ใน ${nf(V.length)} รอบล่าสุด` : `ยังไม่มีเคสทุจริตใน ${nf(V.length)} รอบล่าสุด`;
   const mv = Stats.money(V);
-  $('kpi').innerHTML = [[nf(T.n || 0), 'รอบทั้งหมดตั้งแต่เริ่ม', `ทุจริต ${nf(T.fraud || 0)} รอบ`],
+  $('kpi').innerHTML = [[nf(T.n || 0), 'รอบทั้งหมดของการรันนี้', `ทุจริต ${nf(T.fraud || 0)} รอบ`],
     ...M.map((x, i) => [pc(m[i].p, 1), x.t, `${nf(m[i].k)} จาก ${nf(m[i].n)} ${x.of}`]),
     [baht(mv.amt_fraud), 'วงเงินที่ทุจริตผ่าน', `${pc(mv.amt ? mv.amt_fraud / mv.amt : null, 1)} ของวงเงินที่อนุมัติ`]]
     .map(([a, b, c]) => `<div><b>${a}</b><span>${b}</span><span class="dim">${c}</span></div>`).join('');
   const th0 = meta.thresholds;
   if (th0) $('thr').textContent = `เกณฑ์แบ่งปัจจัย (ค่าสมมติ แก้ได้ใน config.json): LTV เกิน ${pc(th0.ltv_high)}, DSR เกิน ${pc(th0.dsr_high)}, คะแนนร่องรอยแก้ไขตั้งแต่ ${th0.tamper_high}, ราคาประเมินสูงกว่าราคากลางตั้งแต่ ${pc(th0.appraisal_over_reference - 1)}, อายุงานต่ำกว่า ${th0.new_job_months} เดือน`;
-  drawMoney(mv); drawPaths(); drawProgress(); drawNet(); drawRules(); drawPoints(); drawWr(); drawCols(); drawCases();
+  drawMoney(mv); drawHistory(); drawPaths(); drawProgress(); drawNet(); drawRules(); drawPoints(); drawWr(); drawCols(); drawCases();
 }
 
 /* ---------- วงเงิน ---------- */
@@ -204,9 +207,43 @@ function drawPaths() {
   for (const r of s.querySelectorAll('.rib')) { const p = PP[r.dataset.i]; r.onclick = () => pickPath(p.key); r.onpointermove = e => tip(e, text(p) + '\n' + num(p)); r.onpointerleave = () => tip(); }
   markPath();
 }
+/* ประวัติต่อเนื่องของทุกรุ่น แต่ละรุ่นเริ่มเรียนใหม่ เส้นจึงขาดตรงรอยต่อ */
+const runName = id => id === 'now' ? 'การรันปัจจุบัน' : 'รุ่น ' + id.slice(1);
+function drawHistory() {
+  const R = hist?.runs || [];
+  $('hist').hidden = !R.length;
+  if (!R.length) return;
+  const s = $('hs'), w = s.clientWidth, h = 310, l = 44, rr = 8, t = 48, b = 30, sum = (c, i) => c.reduce((a, x) => a + x[i], 0), div = (a, n) => n ? a / n : null;
+  let z = 0;
+  const P = [], seg = R.map((r, j) => { const from = z; for (const x of r.rows) { P.push({ r, j, a: z + 1, x: z + x[0] / 2, z: z += x[0], v: [div(x[2], x[1]), x[4] == null ? null : div(x[4], x[3])] }); } return { r, from, to: z }; });
+  const fraud = R.reduce((a, r) => a + sum(r.rows, 1), 0), slip = R.reduce((a, r) => a + sum(r.rows, 2), 0);
+  $('hnote').textContent = `รวม ${nf(z)} ใบสมัครจาก ${R.length} รุ่น มีทุจริต ${nf(fraud)} ใบ หลุด ${nf(slip)} ใบ (${pc(slip / fraud, 1)}) ทุกรุ่นเริ่มเรียนรู้ใหม่ตั้งแต่ต้น`;
+  const top = Math.max(...P.flatMap(p => p.v)), max = [.2, .4, .6, .8, 1].find(x => x >= top) || 1, C = ['var(--cust)', 'var(--hon)'];
+  const X = v => l + (w - l - rr) * v / z, Y = p => t + (h - t - b) * (1 - p / max);
+  let o = seg.map((q, j) => { const newWorld = j && q.r.world !== R[j - 1].world, mid = (X(q.from) + X(q.to)) / 2;
+    return (j % 2 ? '' : `<rect x="${X(q.from)}" y="0" width="${X(q.to) - X(q.from)}" height="${h - b}" fill="var(--plane)"/>`) + (j ? `<line x1="${X(q.from)}" x2="${X(q.from)}" y1="0" y2="${h - b}" stroke="var(--ink)" stroke-width="${newWorld ? 2 : 1}"${newWorld ? '' : ' stroke-dasharray="4 4"'}/>` : '')
+      + `<text x="${mid}" y="18" text-anchor="middle" style="fill:var(--ink);font-weight:600">${esc(q.r.id === 'now' && w < 600 ? 'ปัจจุบัน' : runName(q.r.id))}</text><text x="${mid}" y="36" text-anchor="middle">${q.r.world ? 'โลก ' + esc(q.r.world) : ''}</text>`; }).join('');
+  o += [0, .25, .5, .75, 1].map(q => q * max).map(p => `<line x1="${l}" x2="${w - rr}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${l - 8}" y="${Y(p) + 4}" text-anchor="end">${pc(p)}</text>`).join('');
+  o += `<text x="${l}" y="${h - 8}">ใบที่ 1</text><text x="${w - rr}" y="${h - 8}" text-anchor="end">${nf(z)}</text>`;
+  R.forEach((r, j) => C.forEach((c, k) => { const q = P.filter(p => p.j === j && p.v[k] != null); if (q.length) o += `<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" points="${q.map(p => X(p.x).toFixed(1) + ',' + Y(p.v[k]).toFixed(1)).join(' ')}"/>`; }));
+  s.innerHTML = o + `<line class="xh" y1="${t}" y2="${h - b}" stroke="var(--dim)" visibility="hidden"/>`;
+  const xh = s.querySelector('.xh');
+  s.onpointermove = e => { const v = e.clientX - s.getBoundingClientRect().left, p = P.reduce((a, q) => Math.abs(X(q.x) - v) < Math.abs(X(a.x) - v) ? q : a);
+    xh.setAttribute('x1', X(p.x)); xh.setAttribute('x2', X(p.x)); xh.setAttribute('visibility', 'visible');
+    tip(e, `${runName(p.r.id)}: ใบที่ ${nf(p.a)}–${nf(p.z)}\nทุจริตที่หลุด ${pc(p.v[0], 1)}\nสุจริตที่ถูกสงสัยผิด ${p.v[1] == null ? 'ไม่ได้เก็บแยกไว้' : pc(p.v[1], 1)}`); };
+  s.onpointerleave = () => { tip(); xh.setAttribute('visibility', 'hidden'); };
+  const cmp = (r, p) => { if (!p) return '–'; const d = [r.world !== p.world && 'คนละโลกจำลอง', r.limit !== p.limit && 'คนละเพดาน'].filter(Boolean); return !r.world || !p.world ? 'ไม่ทราบเงื่อนไข' : d.length ? 'ไม่ได้: ' + d.join(' และ') : r.note ? 'ได้คร่าว ๆ: ' + r.note : 'ได้'; };
+  const L = ['รุ่น', 'โลกจำลอง', 'เพดานสงสัยผิด', 'ใบสมัคร', 'ทุจริตหลุด ช่วงต้น', 'ทุจริตหลุด ช่วงท้าย', 'สงสัยผิด ช่วงท้าย', 'เทียบกับรุ่นก่อนหน้า'];
+  $('htab').innerHTML = `<thead><tr>${L.map((x, i) => `<th${i > 1 && i < 7 ? ' class="num"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>` + R.map((r, j) => { const n = r.rows.length, k = Math.max(1, Math.round(n / 3)), a = r.rows.slice(0, k), e = r.rows.slice(-k);
+    const c = [runName(r.id), r.world || 'ไม่ระบุ', r.limit ? r.limit + '%' : 'คนละนิยาม', nf(sum(r.rows, 0)), pc(div(sum(a, 2), sum(a, 1)), 1), pc(div(sum(e, 2), sum(e, 1)), 1), e.some(x => x[4] == null) ? 'ไม่ได้เก็บ' : pc(div(sum(e, 4), sum(e, 3)), 1), cmp(r, R[j - 1])];
+    return '<tr>' + c.map((x, i) => `<td data-l="${L[i]}"${i > 1 && i < 7 ? ' class="num"' : ''}>${esc(x)}</td>`).join('') + '</tr>'; }).join('') + '</tbody>';
+  const F = hist.fair?.rows || [];
+  $('hfair').hidden = F.length < 2;
+  $('hfair').textContent = `เทียบกันได้ตรง ๆ: ในโลกและเพดานเดียวกัน ทุจริตหลุด ${F.map(f => `${OFFICER[f.officer] || f.officer} ${pc(f.customer_win_rate, 1)}`).join(', ')} (เฉลี่ย ${F[0]?.seeds} ชุดสุ่ม นับครึ่งหลังของการรัน)`;
+}
 /* ความก้าวหน้าของเจ้าหน้าที่ นับทุกเคสของ run จึงไม่ขึ้นกับตัวกรองช่วงรอบ */
 const VERDICT = { '-1': ['หลุดน้อยลง', 'var(--off)'], 0: ['ยังไม่ต่างชัดเจน', 'var(--grey)'], 1: ['หลุดมากขึ้น', 'var(--cust)'] };
-const OFFICER = { rewarded: 'รุ่น 3', preventive: 'รุ่น 4' };
+const OFFICER = { fixed_rules: 'กฎตายตัว', learning: 'รุ่น 1', rule_maker: 'รุ่น 2', rewarded: 'รุ่น 3', preventive: 'รุ่น 4' };
 function drawProgress() {
   const Q = (points || []).filter(p => p.k != null && p.pol != null && p.he), has3 = Q.length >= 6;
   const sat = (points || []).filter(p => p.ex != null);
@@ -442,8 +479,8 @@ function lines(s, pts, colors, max, fmt, tipText, min = 0) {
 }
 /* คะแนน reward จาก metrics.jsonl นับทุกเคส จึงไม่ขึ้นกับตัวกรอง */
 function drawPoints() {
-  $('reward').hidden = !points?.length;
-  if (!points?.length) return;
+  $('reward').hidden = !points?.length || points[0].c == null;
+  if ($('reward').hidden) return;
   const g = Math.max(1, Math.ceil(points.length / 40)), P = [];
   for (let i = points.length; i > 0; i -= g) { const c = points.slice(Math.max(0, i - g), i), sum = k => c.reduce((a, x) => a + x[k], 0); P.unshift({ z: c.at(-1).z, n: sum('n'), fraud: sum('fraud'), c: sum('c') / sum('n') * 1000, o: sum('o') / sum('n') * 1000 }); }
   const top = Math.max(100, ...P.flatMap(p => [p.c, p.o])), max = [100, 200, 400, 800, 1200, 2000, 4000].find(x => x >= top) || top, f0 = x => nf(Math.round(x));
@@ -493,7 +530,7 @@ function drawCases() {
 $('col').insertAdjacentHTML('beforeend', COLS.map(c => `<option value="${c}">${TH[c]}</option>`).join(''));
 for (const i of ['win', 'col', 'min', 'phi', 'by', 'side2', 'pby']) $(i).onchange = draw;
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'อัปเดตต่อ' : 'พักหน้าจอ'; $('pause').setAttribute('aria-pressed', paused); chrome(); };
-const ro = new ResizeObserver(() => { if (rows.length && !$('live').hidden) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawWr(); drawPoints(); drawProgress(); drawPaths(); } });
+const ro = new ResizeObserver(() => { if (rows.length && !$('live').hidden) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawHistory(); drawWr(); drawPoints(); drawProgress(); drawPaths(); } });
 ro.observe($('wr')); ro.observe(svg);
 
 /* ---------- เมนูรายงาน (ไม่มีไฟล์รายงานก็ไม่แสดงเมนู) ---------- */
@@ -524,5 +561,11 @@ fetch('reports/index.json').then(x => x.ok ? x.json() : []).then(list => {
 }).catch(() => {});
 addEventListener('hashchange', route);
 route();
+// เดโม: เลือกดูผลของรุ่นก่อนได้ ข้อมูลแต่ละรุ่นโหลดเมื่อเลือก
+if (demo) fetch('runs.json').then(x => x.ok ? x.json() : []).then(list => {
+  runs = list; $('runl').hidden = list.length < 2;
+  $('run').innerHTML = list.map(x => `<option value="${esc(x.id)}">${esc(runName(x.id))}</option>`).join('');
+  $('run').onchange = () => { pickRunId = $('run').value; feed = null; $('status').textContent = 'กำลังโหลด' + runName(pickRunId); };
+}).catch(() => {});
 pull();
 }

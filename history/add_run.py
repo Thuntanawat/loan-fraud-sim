@@ -5,7 +5,7 @@ import lzma, shutil, sqlite3, sys, tempfile
 from pathlib import Path
 
 H = Path(__file__).resolve().parent
-KEEP = ("checkpoint.json", "metrics.jsonl", "status.json", "rules.json", "evaluation.json", "knowledge.db")
+KEEP = ("checkpoint.json", "metrics.jsonl", "status.json", "rules.json", "evaluation.json", "learned.json", "knowledge.db")
 
 
 def pack(src, dst):
