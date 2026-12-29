@@ -137,6 +137,8 @@
 | `y_customer_agent` | ผู้สร้างใบสมัคร |
 | `y_customer_agent_version` | เวอร์ชัน agent ลูกค้า |
 | `y_tactics` | วิธีหลบการตรวจของฝั่งลูกค้า (JSON) |
+| `y_n_false_documents` | จำนวนเอกสารเท็จ ว่าง = ยังไม่ได้แยกรายละเอียด |
+| `y_false_items` | รายการเท็จในรูป รายการ:วิธี คั่นด้วย | (รายละเอียดเต็มอยู่ในไฟล์ falsifications.csv) |
 | `y_type_income_inflation` | 1 = แจ้งรายได้สูงเกินจริง |
 | `y_type_occupation_fabrication` | 1 = แจ้งอาชีพหรือนายจ้างเท็จ |
 | `y_type_document_forgery` | 1 = ปลอมหรือแก้ไขเอกสาร |
@@ -340,6 +342,7 @@ config ของการรัน
 | `true_household_aid` | INTEGER | เงินช่วยเหลือจากรัฐที่ครัวเรือนได้จริง (บาท) |
 | `true_income_shock` | INTEGER | 1 = รายได้สะดุดจริง |
 | `true_financial_pressure` | REAL | แรงกดดันทางการเงินจริง 0 ถึง 1 |
+| `n_false_items` | INTEGER | จำนวนรายการเท็จในใบนี้ ว่าง = ยังไม่ได้แยกรายละเอียด |
 | `extra_json` | TEXT | field ที่ schema ยังไม่รู้จัก เก็บไว้ไม่ให้หาย (JSON) |
 
 ### `truth_manipulation`
@@ -352,6 +355,28 @@ config ของการรัน
 | `application_id` | TEXT | รหัสใบสมัคร (ไม่ซ้ำภายในการรันเดียวกัน) |
 | `fraud_type` | TEXT | ชนิดการทุจริต |
 | `intensity` | REAL | ความแรงของการบิดเบือน 0 ถึง 1 |
+
+### `truth_falsification`
+
+เอกสารหรือข้อมูลเท็จ 1 รายการในใบทุจริต
+
+| คอลัมน์ | ชนิด | ความหมาย |
+|---|---|---|
+| `run_id` | TEXT | รหัสการรัน |
+| `application_id` | TEXT | รหัสใบสมัคร (ไม่ซ้ำภายในการรันเดียวกัน) |
+| `position` | INTEGER | ลำดับรายการ เริ่มที่ 0 |
+| `item` | TEXT | เอกสารหรือข้อมูลที่เท็จ เช่น salary_slip |
+| `is_document` | INTEGER | 1 = เป็นเอกสาร, 0 = เป็นคำแจ้งหรือพฤติกรรม |
+| `method` | TEXT | เท็จแบบไหน เช่น figures_altered |
+| `fraud_type` | TEXT | ชนิดการทุจริตที่รายการนี้สังกัด |
+| `declared` | ตามข้อมูล | ค่าที่แจ้งหรือที่ปรากฏ (ตัวเลขหรือข้อความ) |
+| `actual` | ตามข้อมูล | ค่าจริง |
+| `certain` | INTEGER | 0 = อนุมานได้ไม่ชัดว่าฉบับไหนถูกแก้ |
+| `gap` | TEXT | found พบแล้ว, checked_but_missed ตรวจแต่ไม่พบ, not_checked ไม่ได้สั่งตรวจ, no_direct_check ไม่มีการตรวจที่พบได้โดยตรง |
+| `detection_json` | TEXT | ผลของการตรวจแต่ละอย่างที่พบเรื่องนี้ได้ (JSON) |
+| `signals_json` | TEXT | สัญญาณในใบสมัครขึ้นหรือไม่ (JSON) |
+| `summary_th` | TEXT | สรุปภาษาไทย |
+| `extra_json` | TEXT | field ที่ schema ยังไม่รู้จัก เก็บไว้ไม่ให้หาย (JSON) |
 
 ### `truth_outcome`
 

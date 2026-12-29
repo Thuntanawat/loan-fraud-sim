@@ -87,9 +87,18 @@ TABLES = {
         "true_lien": "1 = ติดภาระผูกพันจริง", "true_monthly_expenses": "รายจ่ายจริงต่อเดือน (บาท)",
         "true_household_aid": "เงินช่วยเหลือจากรัฐที่ครัวเรือนได้จริง (บาท)", "true_income_shock": "1 = รายได้สะดุดจริง",
         "true_financial_pressure": "แรงกดดันทางการเงินจริง 0 ถึง 1",
+        "n_false_items": "จำนวนรายการเท็จในใบนี้ ว่าง = ยังไม่ได้แยกรายละเอียด",
         "tactics": "วิธีหลบการตรวจของฝั่งลูกค้า เช่น เว้นช่วงยื่น เลือกช่องทาง (JSON)"}),
     "truth_manipulation": ("วิธีทุจริต 1 แบบในใบสมัคร", {
         "fraud_type": "ชนิดการทุจริต", "intensity": "ความแรงของการบิดเบือน 0 ถึง 1"}),
+    "truth_falsification": ("เอกสารหรือข้อมูลเท็จ 1 รายการในใบทุจริต", {
+        "position": "ลำดับรายการ เริ่มที่ 0", "item": "เอกสารหรือข้อมูลที่เท็จ เช่น salary_slip",
+        "is_document": "1 = เป็นเอกสาร, 0 = เป็นคำแจ้งหรือพฤติกรรม", "method": "เท็จแบบไหน เช่น figures_altered",
+        "fraud_type": "ชนิดการทุจริตที่รายการนี้สังกัด", "declared": "ค่าที่แจ้งหรือที่ปรากฏ (ตัวเลขหรือข้อความ)",
+        "actual": "ค่าจริง", "certain": "0 = อนุมานได้ไม่ชัดว่าฉบับไหนถูกแก้",
+        "gap": "found พบแล้ว, checked_but_missed ตรวจแต่ไม่พบ, not_checked ไม่ได้สั่งตรวจ, no_direct_check ไม่มีการตรวจที่พบได้โดยตรง",
+        "detection_json": "ผลของการตรวจแต่ละอย่างที่พบเรื่องนี้ได้ (JSON)", "signals_json": "สัญญาณในใบสมัครขึ้นหรือไม่ (JSON)",
+        "summary_th": "สรุปภาษาไทย"}),
     "truth_outcome": ("ผลของรอบที่จบแล้ว", {
         "seq": "ลำดับรอบที่จบ เพิ่มขึ้นเสมอ", "result": "fraud_approved, fraud_blocked, good_approved หรือ good_rejected",
         "winner": "customer, officer หรือ none", "rounds": "จำนวนรอบพิจารณา",
@@ -171,6 +180,8 @@ FLAT = {
     "y_repayment_known_at": "เวลาที่เริ่มรู้ผลการผ่อน", "y_loss_exposure_thb": "วงเงินที่เสี่ยงเสียหาย (บาท)",
     "y_strategy_id": "กลยุทธ์ของ agent ลูกค้า", "y_customer_agent": "ผู้สร้างใบสมัคร",
     "y_customer_agent_version": "เวอร์ชัน agent ลูกค้า", "y_tactics": "วิธีหลบการตรวจของฝั่งลูกค้า (JSON)",
+    "y_n_false_documents": "จำนวนเอกสารเท็จ ว่าง = ยังไม่ได้แยกรายละเอียด",
+    "y_false_items": "รายการเท็จในรูป รายการ:วิธี คั่นด้วย | (รายละเอียดเต็มอยู่ในไฟล์ falsifications.csv)",
     **{f"y_type_{t}": f"1 = {th}" for t, th in FRAUD_TH.items()},
 }
 
@@ -212,7 +223,7 @@ def build():
     for name, (about, columns) in TABLES.items():
         out.append(f"\n### `{name}`\n\n{about}\n\n| คอลัมน์ | ชนิด | ความหมาย |\n|---|---|---|")
         for _, column, kind, *_ in con.execute(f"PRAGMA table_info({name})"):
-            out.append(f"| `{column}` | {kind} | {columns.get(column) or COMMON[column]} |")
+            out.append(f"| `{column}` | {kind or 'ตามข้อมูล'} | {columns.get(column) or COMMON[column]} |")
     return "\n".join(out) + "\n"
 
 

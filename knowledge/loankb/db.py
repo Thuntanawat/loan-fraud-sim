@@ -10,14 +10,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA_SQL = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 4  # PRAGMA user_version
+SCHEMA_VERSION = 5  # PRAGMA user_version
 BKK = timezone(timedelta(hours=7))
 HIDDEN_PREFIXES = ("truth_", "kn_", "post_")
 # Keys that must never appear in a record the officer can see.
 TRUTH_KEYS = {
     "is_fraud", "fraud_types", "manipulations", "intensity", "case_id", "strategy_id", "winner",
     "loss_exposure_thb", "eligible_on_truth", "tactics",
-    "would_default", "default_type", "credit_loss_thb", "kept_thb", "profit_thb", "customer_agent", "customer_agent_version", "episode_no", "attempt_no",
+    "would_default", "default_type", "credit_loss_thb", "kept_thb", "profit_thb", "falsifications", "customer_agent", "customer_agent_version", "episode_no", "attempt_no",
 }
 # Default share of finished cases stored in full when sampling is on. Successful frauds and approved loans
 # that went bad are always kept; "defaulted" overrides the share of the result.
@@ -85,6 +85,13 @@ TRUTH = {
 }
 REPAYMENT = {k: k for k in ("application_id", "statuses", "months_paid", "defaulted", "default_month",
                             "outstanding_thb", "recovered_thb", "known_at")}
+FALSIFICATION = {
+    "item": "item", "is_document": "is_document", "method": "method", "fraud_type": "fraud_type",
+    "declared": "declared", "actual": "actual", "certain": "certain", "gap": "gap",
+    "detection": "detection_json", "signals": "signals_json", "summary_th": "summary_th",
+}
+JSON_COLUMNS = {"collateral_attributes", "fields_json", "findings_json", "requested_checks",
+                "requested_documents", "top_features", "tactics"}
 OUTCOME = {k: k for k in ("eligible_on_truth", "would_default", "default_type", "defaulted",
                           "credit_loss_thb", "kept_thb", "profit_thb")}
 # Columns added after 0.1, by table: older files may hold these values in extra_json.
@@ -142,6 +149,21 @@ def flatten(record, mapping):
     walk(record, "")
     row["extra_json"] = dumps(extra) if extra else None
     return row
+
+
+def unflatten(row, mapping):
+    """Rebuild a record from its columns. Empty columns are left out; booleans come back as 0 or 1."""
+    values = {path: json.loads(row[column]) if column in JSON_COLUMNS else row[column]
+              for path, column in mapping.items() if row[column] is not None}
+    values.update(json.loads(row["extra_json"] or "{}"))
+    record = {}
+    for path, value in values.items():
+        *parents, leaf = path.split(".")
+        node = record
+        for p in parents:
+            node = node.setdefault(p, {})
+        node[leaf] = value
+    return record
 
 
 def assert_no_truth(record, where):
@@ -376,6 +398,51 @@ class KnowledgeDB:
                     "fraud_type": kind, "intensity": intensity})
             return new
 
+    def add_falsifications(self, run_id, rec):
+        """What was false in one fraudulent application (falsifications.jsonl). Derived data: the newest copy wins."""
+        key = (run_id, rec["application_id"])
+        with self.transaction():
+            label = self.con.execute("SELECT is_fraud FROM truth_label WHERE run_id = ? AND application_id = ?",
+                                     key).fetchone()
+            if label is None:
+                raise ValueError(f"{key[1]}: needs truth first")
+            if rec["items"] and not label["is_fraud"]:
+                raise ValueError(f"{key[1]}: an honest application has falsified items")
+            self.con.execute("DELETE FROM truth_falsification WHERE run_id = ? AND application_id = ?", key)
+            for i, item in enumerate(rec["items"]):
+                self._insert("truth_falsification", ["run_id", "application_id", "position"], {
+                    "run_id": run_id, "application_id": key[1], "position": i, **flatten(item, FALSIFICATION)})
+            self.con.execute("UPDATE truth_label SET n_false_items = ? WHERE run_id = ? AND application_id = ?",
+                             (len(rec["items"]), *key))
+
+    def load_case(self, run_id, application_id):
+        """A stored case as DATA_FORMAT.md dicts: application, documents_added, verifications, truth."""
+        def rows(table, order="rowid"):
+            return self.con.execute(f"SELECT * FROM {table} WHERE run_id = ? AND application_id = ? ORDER BY {order}",
+                                    (run_id, application_id)).fetchall()
+
+        application = unflatten(rows("obs_application")[0], APPLICATION)
+        documents = rows("obs_document")
+        application["documents"] = [unflatten(d, DOCUMENT) for d in documents if d["received_round"] == 0]
+        truth = unflatten(rows("truth_label")[0], TRUTH)
+        truth["manipulations"] = [{"type": m["fraud_type"], "intensity": m["intensity"]}
+                                  for m in rows("truth_manipulation")]
+        truth["fraud_types"] = [m["type"] for m in truth["manipulations"]]
+        return {"application": application, "truth": truth,
+                "documents_added": [unflatten(d, DOCUMENT) for d in documents if d["received_round"] > 0],
+                "verifications": [unflatten(v, VERIFICATION) for v in rows("obs_verification")]}
+
+    def describe_missing(self, run_id, describe):
+        """Fill in falsifications for stored frauds that have none. describe(case) returns the items."""
+        with self.transaction():
+            ids = [r[0] for r in self.con.execute(
+                "SELECT application_id FROM truth_label WHERE run_id = ? AND is_fraud = 1 AND n_false_items IS NULL",
+                (run_id,))]
+            for app_id in ids:
+                self.add_falsifications(run_id, {
+                    "application_id": app_id, "items": describe(self.load_case(run_id, app_id))})
+        return len(ids)
+
     def finish_round(self, run_id, application_id, outcome=None):
         """Score a decided round against the truth. A supplied outcome must agree with it."""
         with self.transaction():
@@ -413,10 +480,10 @@ class KnowledgeDB:
                 "verification_cost_thb": cost, **later, "recorded_at": now()}, ["recorded_at"])
 
     def record_round(self, run_id, application, verifications, decisions, truth, outcome=None, sample_weight=1.0,
-                     documents_added=(), repayment=None):
+                     documents_added=(), repayment=None, falsifications=None):
         """Store one finished round, all or nothing. Safe to repeat."""
         app_id = application["application_id"]
-        for rec in [*verifications, *decisions, *documents_added, truth, *(r for r in (outcome, repayment) if r)]:
+        for rec in [*verifications, *decisions, *documents_added, truth, *(r for r in (outcome, repayment, falsifications) if r)]:
             if rec["application_id"] != app_id:
                 raise ValueError(f"record for {rec['application_id']} in round {app_id}")
         with self.transaction():
@@ -430,12 +497,14 @@ class KnowledgeDB:
             if repayment:
                 self.add_repayment(run_id, repayment)
             self.add_truth(run_id, truth, sample_weight)
+            if falsifications:
+                self.add_falsifications(run_id, falsifications)
             return self.finish_round(run_id, app_id, outcome)
 
     def record_batch(self, run_id, batch_id, cases, keep=None):
         """Store many finished rounds in one transaction; a batch_id already stored is skipped.
 
-        cases: dicts with application, verifications, decisions, truth, optional outcome, documents_added and repayment.
+        cases: dicts with application, verifications, decisions, truth, optional outcome, documents_added, repayment and falsifications.
         keep: share of each result stored in full, e.g. DEFAULT_KEEP. None keeps everything.
         Every case is counted in kn_rollup; kept cases carry sample_weight = 1 / share.
         """
@@ -461,7 +530,7 @@ class KnowledgeDB:
                 if stored:
                     self.record_round(run_id, app, case["verifications"], case["decisions"], truth,
                                       case.get("outcome"), 1 / share, case.get("documents_added", ()),
-                                      case.get("repayment"))
+                                      case.get("repayment"), case.get("falsifications"))
                     kept += 1
                 self.con.execute(
                     "INSERT INTO kn_rollup (run_id, day, collateral_type, fraud_types, officer_agent_version, result, "
@@ -502,6 +571,7 @@ class KnowledgeDB:
         decisions = list(read("officer/decisions.jsonl"))
         verifications = list(read("officer/verifications.jsonl"))
         documents = list(read("officer/documents_added.jsonl"))
+        falsified = list(read("truth/falsifications.jsonl"))
         repayments = list(read("officer/repayments.jsonl"))
         truths = list(read("truth/ground_truth.jsonl"))
         with self.transaction():
@@ -513,7 +583,7 @@ class KnowledgeDB:
             final, labelled = [], set()
             for records, add in ((documents, self.add_documents), (verifications, self.add_verification), (decisions, self.add_decision),
                                  (repayments, self.add_repayment),
-                                 (truths, self.add_truth)):
+                                 (truths, self.add_truth), (falsified, self.add_falsifications)):
                 for rec in records:
                     if rec["application_id"] not in known:
                         waiting += 1

@@ -80,6 +80,15 @@ outcome = make_outcome(app, truth, decisions, verifications, sim.cfg, repayment=
 - ชุด `v3_*-seed7-n2000` ใช้ seed เดียวกัน จึงมี ID ซ้ำกันบางส่วน (221 ใบ). ถ้าจะรวมหลายชุดไปฝึกโมเดล ให้รันใหม่ด้วย `--seed` คนละค่า
 - ยังไม่นับค่างวดของใบอื่นที่คนเดียวกันได้อนุมัติ และไม่มีต้นทุนเงินทุน
 
+## อะไรปลอม ปลอมแบบไหน
+
+`describe_falsification(application, truth, verifications, cfg, documents_added=())` คืนรายการสิ่งที่เท็จของใบทุจริตแต่ละใบ ใช้ได้ทุก profile และกับข้อมูลที่รันไปแล้ว เพราะคำนวณจาก record เดิม. ผลลัพธ์เป็นเฉลย ห้ามให้เจ้าหน้าที่เห็น
+
+- `run_batch.py` เขียน `truth/falsifications.jsonl` และ `falsification_report.md` ให้เอง; ชุดเก่าใช้ `python3 describe_run.py runs/<run_id>`
+- ชื่อไทยทั้งหมดอยู่ใน `ITEMS`, `METHODS`, `DETECTION`, `GAPS` ของ `loansim/falsification.py`
+- `internal_duplicate_search` ที่ "ตรวจแล้วไม่พบ" ส่วนใหญ่เพราะค้นก่อนสาขาอื่นซิงก์ข้อมูล
+- เอกสารฉบับไหนถูกแก้ อนุมานจากว่าตัวเลขในเอกสารใกล้รายได้ที่แจ้งหรือรายได้จริง ถ้าสองค่านี้ใกล้กันมากจะมี `certain: false`
+
 ## intensity มีผลอย่างไร (v1)
 
 | แผน | ผล |

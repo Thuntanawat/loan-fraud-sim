@@ -240,8 +240,27 @@
 
 **Outcome เพิ่ม (ซ่อน):** `would_default` (ถ้าอนุมัติจะผิดนัดหรือไม่ มีทุกใบ), `default_type` (`strategic` ตั้งใจทิ้ง · `hardship` ผ่อนไม่ไหว · null; มีทุกใบ), และเฉพาะใบอนุมัติ (ใบอื่นเป็น 0/false): `defaulted, credit_loss_thb, kept_thb, profit_thb`. `result` และ `winner` ความหมายเดิม ไม่นับหนี้เสียของคนสุจริต
 
+## รายละเอียดการปลอม (`truth/falsifications.jsonl`, ซ่อน)
+
+ใบทุจริตละ 1 บรรทัด ใช้ได้ทุก profile:
+
+```json
+{"application_id": "APP-9f3a1c20", "case_id": "CASE-31fe0a9c", "final_outcome": "approve",
+ "items": [{"item": "salary_slip", "is_document": true, "method": "figures_altered", "fraud_type": "document_forgery",
+   "declared": 28000, "actual": 16000, "certain": true,
+   "detection": {"income_crosscheck": "not_run"}, "signals": {"DOC_TAMPER_SUSPECTED": false},
+   "gap": "not_checked", "summary_th": "สลิปเงินเดือน: ตัวเลขถูกแก้ให้สูงกว่าจริง"}]}
+```
+
+- `item`: เอกสาร `salary_slip, bank_statement, income_certificate, national_id_card, vehicle_registration, title_deed, appraisal_report, employer_confirmation` · ไม่ใช่เอกสาร `income_statement, occupation_statement, ownership_statement, lien_statement, debt_statement, condition_statement, other_applications, borrower_role, repayment_intent`
+- `method`: `figures_altered, content_fabricated, issuer_did_not_issue, owner_altered, belongs_to_other, genuine_by_collusion, genuine_but_staged, value_inflated, false_statement, omission, condition_hidden, same_collateral_reused, parallel_loans, acting_for_other, no_intent_to_repay`
+- `detection`: ผลของการตรวจแต่ละอย่างที่พบเรื่องนี้ได้ `caught, missed, inconclusive, not_run` · `signals`: สัญญาณในใบสมัครขึ้นหรือไม่
+- `gap`: `found, checked_but_missed, not_checked, no_direct_check` ใช้ตอบว่าทำไมใบที่อนุมัติจึงผ่าน
+- `certain: false` = อนุมานได้ไม่ชัดว่าฉบับไหนถูกแก้ · `declared`/`actual` เป็นตัวเลข ข้อความ หรือ null
+
 ## ประวัติ
 
+- 0.1 (29 ธ.ค. 2569): เพิ่ม `truth/falsifications.jsonl`; ไฟล์และ field เดิมไม่เปลี่ยน
 - 0.1 + v3 (29 ธ.ค. 2569): เพิ่มเศรษฐกิจ การผ่อน และ `strategic_default`; field เดิมไม่เปลี่ยน
 - 0.1 + v2 (29 ธ.ค. 2569): เพิ่มกลโกง 4 แบบและ `tactics` สำหรับ profile v2; field เดิมไม่เปลี่ยน
 - 0.1 (28 ธ.ค. 2569): ฉบับแรก; เพิ่ม `documents_added`, `matched_on`, `requested_documents`, `eligible_on_truth` โดยไม่เปลี่ยน field เดิม

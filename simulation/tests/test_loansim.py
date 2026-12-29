@@ -8,7 +8,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from loansim import BaselineOfficer, LoanSim, assess, fraud_types, load_config, process_application, run_batch
+from loansim import BaselineOfficer, LoanSim, assess, describe_falsification, fraud_types, load_config, process_application, run_batch
 from loansim.codes import CHECK_TYPES, COLLATERAL_TYPES, FRAUD_TYPES, FRAUD_TYPES_V2, FRAUD_TYPES_V3, MESSAGES
 from loansim.finance import installment, irr
 
@@ -410,3 +410,52 @@ def test_repayments_only_for_approved():
     with pytest.raises(ValueError):
         sim = LoanSim()
         sim.repay(sim.honest_application()[0]["application_id"])
+
+
+# ---------- รายละเอียดการปลอม ----------
+
+def describe(sim, manipulations, checks=()):
+    app, truth = (x[0] for x in sim.fraud_applications(manipulations))
+    return describe_falsification(app, truth, [sim.verify(app["application_id"], c) for c in checks], sim.cfg)
+
+
+def test_every_fraud_application_is_explained():
+    """ทุกใบทุจริตต้องบอกได้ว่าอะไรเท็จ และทุกกลโกงต้องมีรายการของตัวเอง"""
+    from loansim.falsification import GAPS, ITEMS, METHODS
+    for profile in ("v2_1", "v3"):
+        cfg, seen = load_config(profile=profile), set()
+        sim = LoanSim(cfg, 1)
+        for kind in fraud_types(cfg):
+            for intensity in (0.3, 1.0):
+                for _ in range(20):
+                    items = describe(sim, plan(kind, intensity), ["registry_lookup", "credit_bureau"])
+                    assert items or kind == "document_forgery", kind
+                    for it in items:
+                        assert it["item"] in ITEMS and it["method"] in METHODS and it["gap"] in GAPS
+                    seen |= {it["fraud_type"] for it in items}
+        assert seen == set(fraud_types(cfg))   # document_forgery เดี่ยวต้องมีรายละเอียดบางใบ
+        app, truth = sim.honest_application()
+        assert describe_falsification(app, truth, [], cfg) == []
+
+
+def test_documents_named_match_what_the_simulator_changed():
+    sim = LoanSim(load_config(profile="v3"), 2)
+    both = [{"type": "income_inflation", "intensity": 0.8}, {"type": "document_forgery", "intensity": 1.0}]
+    for _ in range(60):   # intensity 1 = แก้ทุกฉบับ
+        app, truth = (x[0] for x in sim.fraud_applications(both))
+        items = describe_falsification(app, truth, [], sim.cfg)
+        have = {d["doc_type"] for d in app["documents"]} & {"salary_slip", "bank_statement", "income_certificate"}
+        if have:
+            assert {i["item"] for i in items} == have and {i["method"] for i in items} == {"figures_altered"}
+    for _ in range(60):   # ไม่ปลอมเอกสาร = มีแต่คำแจ้งเท็จ
+        items = describe(sim, plan("income_inflation", 0.8))
+        assert [i["item"] for i in items] == ["income_statement"] and items[0]["declared"] > items[0]["actual"]
+
+
+def test_detection_states():
+    sim = LoanSim(load_config(profile="v3"), 3)
+    states = {describe(sim, plan("appraiser_collusion"), ["second_appraisal"])[0]["detection"]["second_appraisal"] for _ in range(200)}
+    assert states == {"caught", "missed", "inconclusive"}
+    item = describe(sim, plan("appraiser_collusion"))[0]
+    assert item["detection"] == {"second_appraisal": "not_run"} and item["gap"] == "not_checked"
+    assert describe(sim, plan("strategic_default"))[0]["gap"] == "no_direct_check"

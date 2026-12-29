@@ -9,7 +9,7 @@ from loankb import ConflictError, KnowledgeDB, LeakageError
 from loankb.__main__ import main
 from loankb.db import DEFAULT_KEEP
 from loankb.dictionary import FLAT, TABLES, build
-from loankb.export import flat_rows, monthly_irr
+from loankb.export import export_falsifications, flat_rows, monthly_irr
 from loankb.sample import sample_cases
 
 CASES = sample_cases(400, seed=1)
@@ -63,7 +63,7 @@ def test_officer_connection_cannot_read_truth(db):
     officer = KnowledgeDB.open_officer(db.path)
     assert officer.query("SELECT COUNT(*) AS n FROM obs_application")[0]["n"] == 30
     officer.query("SELECT * FROM v_signal")
-    for name in [t for t in TABLES if t.startswith(("truth_", "kn_", "post_"))] + ["v_round", "kn_credit_result", "kn_pattern", "kn_fraud_type_rate"]:
+    for name in [t for t in TABLES if t.startswith(("truth_", "kn_", "post_"))] + ["v_round", "kn_credit_result", "kn_falsification", "v_falsification", "kn_pattern", "kn_fraud_type_rate"]:
         with pytest.raises(sqlite3.DatabaseError):
             officer.query(f"SELECT * FROM {name}")
     with pytest.raises(sqlite3.DatabaseError):
@@ -229,3 +229,37 @@ def test_repayment_and_economy(db):
     case["decisions"][0]["metrics"]["would_default"] = True
     with pytest.raises(LeakageError):
         db.record_round("r", **case)
+
+
+def test_falsifications(db, tmp_path):
+    case = copy.deepcopy(next(c for c in CASES if c["truth"]["is_fraud"] and c["decisions"][0]["outcome"] == "approve"))
+    app_id = case["application"]["application_id"]
+    item = {"item": "salary_slip", "is_document": True, "method": "figures_altered", "fraud_type": "document_forgery",
+            "declared": 28000, "actual": 16000, "certain": True, "detection": {"income_crosscheck": "not_run"},
+            "signals": {"DOC_TAMPER_SUSPECTED": False}, "gap": "not_checked", "summary_th": "สลิปเงินเดือน"}
+    case["falsifications"] = {"application_id": app_id, "items": [item]}
+    db.record_round("r", **case)
+    assert db.record_round("r", **case) is False
+    row = next(flat_rows(db))
+    assert (row["y_n_false_documents"], row["y_false_items"]) == (1, "salary_slip:figures_altered")
+    known = db.query("SELECT n, n_approved, passed_not_checked FROM kn_falsification")
+    assert known == [{"n": 1, "n_approved": 1, "passed_not_checked": 1}]
+    assert export_falsifications(db, tmp_path / "f.csv", passed_only=True) == 1
+    honest = next(c for c in CASES if not c["truth"]["is_fraud"])
+    db.record_round("r", **honest)
+    with pytest.raises(ValueError):
+        db.add_falsifications("r", {"application_id": honest["application"]["application_id"], "items": [item]})
+
+
+def test_stored_case_can_be_rebuilt_and_described(db):
+    db.record_batch("r", "b", CASES)
+    for case in CASES[:50]:
+        back = db.load_case("r", case["application"]["application_id"])
+        expected = {**case["application"], "documents": back["application"]["documents"], "schema_version": "0.1"}
+        assert {**back["application"], "schema_version": "0.1"} == expected
+        assert back["application"]["documents"] == case["application"]["documents"]
+        assert back["verifications"] == case["verifications"]
+        assert back["truth"]["fraud_types"] == case["truth"]["fraud_types"]
+    frauds = sum(c["truth"]["is_fraud"] for c in CASES)
+    assert db.describe_missing("r", lambda case: []) == frauds
+    assert db.describe_missing("r", lambda case: []) == 0

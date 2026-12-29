@@ -4,6 +4,7 @@ import json
 import os
 from collections import Counter, defaultdict
 
+import describe_run
 from loansim import BaselineOfficer, load_config, run_batch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,6 +96,7 @@ def main():
         os.makedirs(os.path.join(out, side), exist_ok=True)
         with open(os.path.join(out, side, name + ".jsonl"), "w", encoding="utf-8") as f:
             f.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in data[name])
+    describe_run.write(describe_run.describe_all(data, cfg), out)
     summary = summarize(data)
     with open(os.path.join(out, "run.json"), "w", encoding="utf-8") as f:
         json.dump({"schema_version": cfg["schema_version"], "seed": args.seed, "n": args.n, "fraud_rate": args.fraud_rate, "profile": args.profile,

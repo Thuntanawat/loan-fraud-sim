@@ -4,7 +4,7 @@ import json, sqlite3, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from reader import FILES, DbReader, RunReader, read_compare, read_exams, read_history, read_points
+from reader import FILES, false_documents, DbReader, RunReader, read_compare, read_exams, read_history, read_points
 
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 KB = ROOT.parent / "knowledge"
@@ -99,6 +99,18 @@ class T(unittest.TestCase):
         p.write_text(json.dumps({"total_cases": 9, "cases": 9, "fraud": 1, "fraud_approved": 0, "loans": 5, "defaults": 2, "phases": {"normal": 1, "recession": 8}}) + "\n")
         self.assertEqual(read_points(p), [{"z": 9, "n": 9, "fraud": 1, "k": 0, "l": 5, "d": 2, "ph": "recession"}])
 
+    def test_false_documents_counts_only_what_the_truth_confirms(self):
+        inc = lambda n: {"doc_type": "salary_slip", "fields": {"monthly_income": n}, "scan": {"tamper_score": .2}}
+        own = lambda o: {"doc_type": "title_deed", "holder_national_id": "A", "fields": {"owner_national_id": o}}
+        t = {"true_monthly_income": 10000, "true_owner": 0}
+        ver = [{"check_type": "income_crosscheck", "result": "pass"}]
+        f = lambda docs, kinds, truth=t: false_documents(docs, truth, kinds, ver)
+        self.assertEqual(f([inc(15000)], ["income_inflation", "document_forgery"]), [["salary_slip", "figures_altered", 1, .2]])
+        self.assertEqual(f([inc(10500)], ["income_inflation", "document_forgery"]), [])
+        self.assertEqual([x[:3] for x in f([own("A")], ["ownership_fraud"])], [["title_deed", "owner_altered", 0]])
+        self.assertEqual(f([own("B")], ["ownership_fraud"]), [])   # เอกสารจริงที่เผยว่าคนอื่นเป็นเจ้าของ
+        self.assertEqual(f([inc(10000)], ["document_forgery", "strategic_default"]), [])
+
     def test_exams_average_over_seeds(self):
         p = self.d / "e.json"
         ex = lambda *v: {"exam": [{"cases": 1000 * i, "exam_fraud_blocked_rate": x} for i, x in enumerate(v, 1)]}
@@ -150,7 +162,7 @@ class T(unittest.TestCase):
         r = DbReader(p, CFG)
         self.assertTrue(r.sample)
         a, b = r.poll()[0], RunReader(self.d, CFG).poll()[0]
-        a.pop("codes"), b.pop("codes")
+        a.pop("codes"), b.pop("codes"), a.pop("fd")   # ไฟล์ทดสอบไม่มี ground_truth
         self.assertEqual(a, b)
         self.assertFalse(r.truncated())
         db.start_run("real", is_sample=False)

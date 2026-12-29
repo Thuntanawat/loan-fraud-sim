@@ -72,6 +72,7 @@ footer{background:var(--plane);padding:24px 0 48px;margin-top:32px}footer li{mar
 #rlist a{display:block;color:inherit;text-decoration:none;padding:9px 8px;border-top:1px solid var(--line);font-size:15px;line-height:1.45}#rlist a:hover,#rlist a[aria-current]{background:var(--plane)}#rlist a[aria-current]{font-weight:600}#rlist small{display:block;font-weight:400;font-size:13px;color:var(--dim)}
 #rbar{display:flex;justify-content:space-between;gap:12px}#rback{display:none;color:inherit;padding:8px 0;text-underline-offset:3px}#rframe{display:block;width:100%;height:calc(100vh - 110px);min-height:480px;border:1px solid var(--line);background:var(--bg)}
 @media(max-width:940px){#rep{grid-template-columns:minmax(0,1fr)}#rback{display:block}#rep:not(.open) #rview,#rep.open #rlist{display:none}#rbar{align-items:center}}
+.seg{display:flex;gap:2px;height:10px;min-width:160px;margin:5px 0 3px}.seg i{border-radius:2px;min-width:2px}
 </style>
 </head>
 <body>
@@ -104,6 +105,13 @@ footer{background:var(--plane);padding:24px 0 48px;margin-top:32px}footer li{mar
 <section class="w" id="leak"><div class="lh"><div><h2 id="phead">เส้นทางของเคสทุจริต</h2><p class="dim" id="pnote"></p></div>
 <div class="lh"><label>แสดง<select id="side2"><option value="both">หลุดและถูกหยุด</option><option value="slip">เฉพาะที่หลุด</option><option value="stop">เฉพาะที่ถูกหยุด</option></select></label><label>เรียงตาม<select id="by"><option value="n">จำนวนเคส</option><option value="amt">วงเงิน</option></select></label></div></div>
 <div class="cols"><div class="stage"><svg id="pg" height="560" role="img" aria-label="แผนภาพเส้นทางทุจริตที่หลุดและที่ถูกหยุด รายละเอียดอยู่ในรายการข้างกัน"></svg></div><ol id="plist"></ol></div></section>
+<section class="w" id="docs" hidden><h2>เอกสารอะไรที่ไม่จริง และผ่านไปได้อย่างไร</h2>
+<p id="dcnote"></p><p class="dim">นับทุกเคสที่โหลดไว้ตามหลักประกันที่เลือก ใบสมัครหนึ่งใบอยู่ได้หลายแถว</p>
+<div class="key"><span><i style="background:var(--grey)"></i>ไม่ได้ตรวจ</span><span><i style="background:var(--cust)"></i>ตรวจแล้วแต่ไม่พบ</span><span><i style="background:var(--hon)"></i>ผลไม่ชัด</span><span><i style="background:var(--off)"></i>ตรวจพบแต่ยังอนุมัติ</span></div>
+<table id="dctab" class="stack wide"></table>
+<h3>ผ่านโดยไม่พบเอกสารที่ไม่จริง</h3><p class="dim" id="dxnote"></p><table id="dxtab" class="stack wide"></table>
+<h3>ตัวอย่างเคสล่าสุดที่ผ่านพร้อมเอกสารที่ไม่จริง</h3><table id="detab" class="stack wide"></table>
+<details><summary>ข้อมูลนี้มาจากไหน และยังขาดอะไร</summary><p class="dim">การรันถึงรุ่น 5 ไม่ได้บันทึกว่าเอกสารใบไหนปลอม หน้านี้จึงเทียบข้อมูลในเอกสารกับความจริงของระบบจำลอง และนับเฉพาะที่ยืนยันได้ รายได้ในเอกสารต้องสูงกว่ารายได้จริงเกิน 15% (รายการเดินบัญชี 25%) จึงจะนับ ส่วนที่สูงเกินน้อยกว่านั้นแยกจากความคลาดเคลื่อนปกติไม่ได้ รุ่น 1 ไม่มีข้อมูลรายเคส</p></details></section>
 <section class="w" id="prog" hidden><h2>เจ้าหน้าที่ป้องกันได้ดีขึ้นแค่ไหน</h2>
 <p class="dim">ส่วนนี้นับทุกเคสตั้งแต่เริ่ม ไม่ขึ้นกับตัวกรองช่วงรอบและหลักประกัน</p>
 <div id="exam"><h3>ผลสอบ: ทุจริตที่กันได้ในข้อสอบชุดเดิม</h3><p class="dim">ใช้ใบสมัครชุดเดิมทุกครั้งและวัดที่ระดับสงสัยคนสุจริตผิด 8% เท่ากัน จึงแยกฝีมือเจ้าหน้าที่ออกจากการปรับตัวของลูกค้า ค่ายิ่งสูงยิ่งดี แกนตั้งไม่ได้เริ่มที่ 0</p><div class="key" id="exkey"></div><svg id="ex" class="ln" tabindex="0" role="img" aria-label="กราฟเส้นผลสอบ ดูค่าในตารางด้านล่าง"></svg>

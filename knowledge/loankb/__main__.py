@@ -3,7 +3,8 @@ import json
 import sys
 
 from .db import KnowledgeDB
-from .export import export_csv
+from .describe import describe_db
+from .export import export_csv, export_falsifications
 from .sample import sample_cases
 
 
@@ -39,15 +40,22 @@ def main(argv=None):
     c.add_argument("csv")
     c.add_argument("--data", choices=["real", "sample", "all"], default="real")
     c.add_argument("--stage", choices=["decision", "application"], default="decision")
+    c = command("falsifications", "ส่งออกรายการที่ปลอมหรือเท็จเป็น CSV (1 แถวต่อ 1 รายการ)")
+    c.add_argument("csv")
+    c.add_argument("--data", choices=["real", "sample", "all"], default="real")
+    c.add_argument("--passed", action="store_true", help="เฉพาะใบที่ทุจริตแล้วผ่านอนุมัติ")
+    command("describe", "เติมรายละเอียดการปลอมให้รอบเก่าที่ยังไม่มี")
     c = command("snapshot", "สำเนาฐานข้อมูลขณะที่ยังเขียนอยู่")
     c.add_argument("target")
     a = p.parse_args(argv)
 
-    if a.cmd in ("init", "import", "sample"):
+    if a.cmd in ("init", "import", "sample", "describe"):
         with KnowledgeDB(a.db) as db:
             if a.cmd == "import":
                 for d in a.run_dir:
                     print(json.dumps(db.import_run(d, a.sample), ensure_ascii=False))
+            elif a.cmd == "describe":
+                print(json.dumps(describe_db(db), ensure_ascii=False))
             elif a.cmd == "sample":
                 run_id = f"sample-seed{a.seed}-n{a.n}"
                 db.start_run(run_id, is_sample=True, config={"generator": "loankb.sample", "seed": a.seed})
@@ -59,6 +67,11 @@ def main(argv=None):
                 ("ผลของรอบ", "SELECT is_sample, result, COUNT(*) AS n FROM v_round GROUP BY 1, 2"),
                 ("ทุจริตแต่ละแบบผ่านอนุมัติบ่อยแค่ไหน (n >= 20)",
                  "SELECT * FROM kn_fraud_type_rate WHERE n >= 20 ORDER BY approve_rate DESC LIMIT 15"),
+                ("เอกสารและข้อมูลเท็จที่ผ่านอนุมัติมากที่สุด",
+                 "SELECT item, method, SUM(n) AS n, SUM(n_approved) AS n_approved, "
+                 "SUM(passed_not_checked) AS not_checked, SUM(passed_checked_but_missed) AS missed, "
+                 "SUM(passed_no_direct_check) AS no_check, SUM(passed_although_found) AS found "
+                 "FROM kn_falsification GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 15"),
                 ("รูปแบบที่พบบ่อย",
                  "SELECT kind, is_sample, collateral_type, fraud_types, decisive_codes, n "
                  "FROM kn_pattern ORDER BY n DESC LIMIT 15"),
@@ -67,6 +80,8 @@ def main(argv=None):
         elif a.cmd == "query":
             rows = db.query(a.sql)
             print(json.dumps(rows, ensure_ascii=False, indent=1) if a.json else table(rows))
+        elif a.cmd == "falsifications":
+            print(f"{a.csv}: {export_falsifications(db, a.csv, a.data, a.passed)} แถว")
         elif a.cmd == "snapshot":
             db.snapshot(a.target)
             print(a.target)

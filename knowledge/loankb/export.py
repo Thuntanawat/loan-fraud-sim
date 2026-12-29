@@ -148,6 +148,10 @@ def flat_row(con, seq_row):
         "y_strategy_id": truth["strategy_id"], "y_customer_agent": truth["customer_agent"],
         "y_customer_agent_version": truth["customer_agent_version"], "y_tactics": truth["tactics"],
     })
+    false_items = con.execute("SELECT item, is_document, method FROM truth_falsification" + where + " ORDER BY position", key).fetchall()
+    described = truth["n_false_items"] is not None or not truth["is_fraud"]
+    row["y_n_false_documents"] = sum(f["is_document"] for f in false_items) if described else None
+    row["y_false_items"] = "|".join(f"{f['item']}:{f['method']}" for f in false_items) if described else None
     row.update({f"y_type_{t}": int(t in kinds) for t in FRAUD_TYPES})
     return row
 
@@ -158,6 +162,27 @@ def flat_rows(db, data="real"):
     for seq_row in db.con.execute(
             f"SELECT o.*, r.is_sample FROM truth_outcome o JOIN run r USING (run_id) {keep} ORDER BY o.seq"):
         yield flat_row(db.con, seq_row)
+
+
+FALSIFICATION_COLUMNS = """run_id application_id seq result collateral_type branch_id requested_amount is_document
+    item method fraud_type declared actual certain gap detection_json signals_json summary_th
+    customer_agent_version sample_weight""".split()
+
+
+def export_falsifications(db, target, data="real", passed_only=False):
+    """One row per false document or statement. Hidden truth: for analysis, never features."""
+    keep = {"real": "WHERE is_sample = 0", "sample": "WHERE is_sample = 1", "all": "WHERE 1"}[data]
+    if passed_only:
+        keep += " AND result = 'fraud_approved'"
+    n = 0
+    with open(target, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(FALSIFICATION_COLUMNS)
+        for row in db.con.execute(
+                f"SELECT {', '.join(FALSIFICATION_COLUMNS)} FROM v_falsification {keep} ORDER BY seq, position"):
+            writer.writerow(tuple(row))
+            n += 1
+    return n
 
 
 def export_csv(db, target, data="real", stage="decision"):

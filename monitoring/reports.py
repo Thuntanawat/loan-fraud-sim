@@ -25,6 +25,7 @@ SOURCES = [
     ("การแข่งขันของ Agent", "agents/results/report.html", lambda n: "ผลแข่งขัน Agent รุ่น 1"),
     ("เศรษฐกิจและเกณฑ์สินเชื่อ", "simulation/ECONOMY_TH.md", lambda n: "เศรษฐกิจไทยที่ใช้ในโลกจำลอง: แหล่งข้อมูลและสมมติฐาน"),
     ("เศรษฐกิจและเกณฑ์สินเชื่อ", "simulation/RULES_TH.md", lambda n: "เกณฑ์สินเชื่อที่ใช้ในโลกจำลอง"),
+    ("รายละเอียดการปลอม (เจ้าหน้าที่ใช้กฎตายตัว)", "simulation/runs/*/falsification_report.md", lambda n: "อะไรปลอม และทำไมถึงผ่าน: " + run_name(n)),
     ("ผลรันระบบจำลอง (เจ้าหน้าที่ใช้กฎตายตัว)", "simulation/runs/*/report.md", run_name),
 ]
 
@@ -49,7 +50,9 @@ def words():
     """คำแปลรหัสชุดเดียวกับหน้าหลัก"""
     s = (HERE / "web/app.js").read_text(encoding="utf-8").split("Object.assign(TH, {")
     return {**dict(re.findall(r"(\w+): '([^']+)'", s[0])), **dict(re.findall(r'"([A-Z_]+)": "([^"]+)"', s[1])),
-            "type": "วิธี", "n": "จำนวน", "rate": "อัตราผ่าน", "low": "ต่ำสุด", "high": "สูงสุด", "rate_alone": "ผ่านเมื่อใช้วิธีเดียว"}
+            "type": "วิธี", "n": "จำนวน", "rate": "อัตราผ่าน", "low": "ต่ำสุด", "high": "สูงสุด", "rate_alone": "ผ่านเมื่อใช้วิธีเดียว",
+            "credit_bureau": "เครดิตบูโร", "internal_duplicate_search": "ค้นใบสมัครซ้ำ", "registry_lookup": "ตรวจทะเบียนทรัพย์", "identity_check": "ตรวจตัวตน",
+            "employer_callback": "โทรถามนายจ้าง", "income_crosscheck": "ตรวจรายได้ไขว้", "second_appraisal": "ประเมินราคาซ้ำ", "field_visit": "ลงพื้นที่"}
 
 
 def markdown(text, tr):
@@ -69,8 +72,11 @@ def markdown(text, tr):
 
     def cell(s):
         s = s.strip()
-        parts = [p.strip() for p in s.strip("`").split("+")]
-        return inline(" + ".join(tr[p] for p in parts)) if all(p in tr for p in parts) else inline(s)
+        for sep, join in (("+", " + "), (",", ", ")):
+            parts = [p.strip() for p in s.strip("`").split(sep)]
+            if all(p in tr for p in parts):
+                return inline(join.join(tr[p] for p in parts))
+        return inline(s)
 
     out, lines, i = [], text.splitlines(), 0
     while i < len(lines):

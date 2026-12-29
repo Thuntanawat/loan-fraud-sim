@@ -1,4 +1,4 @@
-# ฐานข้อมูล knowledge: schema `0.4`
+# ฐานข้อมูล knowledge: schema `0.5`
 
 SQLite ไฟล์เดียว นิยามเต็มอยู่ที่ [`loankb/schema.sql`](loankb/schema.sql) ข้อมูลเข้าตรงกับ `../DATA_FORMAT.md` เวอร์ชัน 0.1 ความหมายทุกคอลัมน์อยู่ใน `DATA_DICTIONARY.md`
 
@@ -27,6 +27,7 @@ SQLite ไฟล์เดียว นิยามเต็มอยู่ที
 | `truth_run_config` | seed และ config ของการรัน |
 | `truth_label` | เฉลยของใบสมัคร กลยุทธ์ และเวอร์ชัน agent ลูกค้า |
 | `truth_manipulation` | วิธีทุจริต 1 แบบในใบสมัคร |
+| `truth_falsification` | เอกสารหรือข้อมูลเท็จ 1 รายการ ปลอมแบบไหน และทำไมจึงผ่าน |
 | `truth_outcome` | ผลแพ้ชนะของรอบที่จบแล้ว |
 | `post_repayment` | ประวัติผ่อนของใบที่อนุมัติ |
 | `kn_lesson` | บทเรียนเป็นข้อความที่เขียนหลังจบรอบ |
@@ -40,6 +41,8 @@ SQLite ไฟล์เดียว นิยามเต็มอยู่ที
 - `v_round`: 1 แถวต่อรอบที่จบแล้ว ใช้กับ monitoring ได้ทันที
 - `v_signal`: 1 แถวต่อสัญญาณที่พบ ไม่มีเฉลย
 - `kn_pattern`: รูปแบบที่ป้องกันสำเร็จ (`defence`) และที่ทุจริตผ่าน (`attack`) พร้อมจำนวน `n`
+- `v_falsification`: 1 แถวต่อรายการเท็จ พร้อมผลของใบสมัคร
+- `kn_falsification`: สรุปว่าอะไรปลอม ปลอมแบบไหน ผ่านกี่ใบ และผ่านเพราะอะไร
 - `kn_credit_result`: หนี้เสีย ขาดทุน และกำไรของใบที่อนุมัติ แยกตามภาวะเศรษฐกิจและหลักประกัน
 - `kn_fraud_type_rate`: อัตราที่ทุจริตแต่ละแบบผ่านอนุมัติ แยกตามหลักประกัน
 
@@ -64,13 +67,14 @@ from loankb.db import DEFAULT_KEEP
 db = KnowledgeDB("/var/lib/loan-sim/knowledge.db")
 db.start_run("run-001", is_sample=False)
 db.record_batch("run-001", batch_id="000042", cases=[
-    {"application": {...}, "verifications": [...], "decisions": [...], "truth": {...}, "outcome": {...}, "documents_added": [...], "repayment": {...}},  # ตาม DATA_FORMAT.md
+    {"application": {...}, "verifications": [...], "decisions": [...], "truth": {...}, "outcome": {...}, "documents_added": [...], "repayment": {...},
+     "falsifications": {"application_id": ..., "items": [...]}},  # ตาม DATA_FORMAT.md
 ], keep=DEFAULT_KEEP)
 officer = KnowledgeDB.open_officer("/var/lib/loan-sim/knowledge.db")
 ```
 
 - `record_batch` บันทึกทั้งชุดใน transaction เดียว ส่ง `batch_id` เดิมซ้ำหลังเครื่องล้มจะถูกข้าม จึงต้องแบ่งชุดแบบเดิมเมื่อส่งซ้ำ
-- `documents_added` และ `repayment` ไม่ใส่ก็ได้
+- `documents_added`, `repayment` และ `falsifications` ไม่ใส่ก็ได้ รอบที่ยังไม่มีรายละเอียดการปลอมเติมภายหลังได้ด้วย `python -m loankb describe <db>`
 - เจ้าหน้าที่ที่เรียนรู้จากหนี้เสีย ให้ตัวรันดึง `db.repayments_known(run_id, as_of)` ซึ่งคืนเฉพาะผลที่รู้แล้ว ณ เวลานั้น แล้วส่งต่อให้ agent
 - `outcome` ไม่ใส่ก็ได้ ระบบจะเทียบคำตัดสินกับเฉลยให้ ถ้าใส่มาแล้วขัดกันจะแจ้งข้อผิดพลาด
 - `application_id` เดิมที่เนื้อหาต่างไปจะเกิด `ConflictError` ส่วนข้อมูลเฉลยที่หลุดไปอยู่ในใบสมัคร ผลตรวจ หรือคำตัดสินจะเกิด `LeakageError`
@@ -95,6 +99,7 @@ field เพิ่มเติมที่รับได้ (ไม่บัง
 
 ## ประวัติ
 
+- 0.5 (29 ธ.ค. 2569): เก็บรายละเอียดว่าเอกสารหรือข้อมูลใดเท็จ เท็จแบบไหน และทำไมจึงผ่าน
 - 0.4 (29 ธ.ค. 2569): รับ profile v3 ได้แก่ เศรษฐกิจ รายจ่ายครัวเรือน การผ่อน หนี้เสีย และ `strategic_default`
 - 0.3 (29 ธ.ค. 2569): รับกลโกง v2 อีก 4 แบบ และเก็บ `tactics` เป็นคอลัมน์ฝั่งเฉลย ไฟล์รุ่นเก่าอัปเกรดเองเมื่อเปิดด้วย `KnowledgeDB(path)`
 - 0.2 (28 ธ.ค. 2569): รับ `documents_added`, `requested_documents`, `matched_on`, `eligible_on_truth` เปิดไฟล์ 0.1 ด้วย `KnowledgeDB(path)` แล้วจะเพิ่มคอลัมน์ให้เองโดยข้อมูลเดิมอยู่ครบ

@@ -138,7 +138,7 @@ function draw() {
     .map(([a, b, c]) => `<div><b>${a}</b><span>${b}</span><span class="dim">${c}</span></div>`).join('');
   const th0 = meta.thresholds;
   if (th0) $('thr').textContent = `เกณฑ์แบ่งปัจจัย (ค่าสมมติ แก้ได้ใน config.json): LTV เกิน ${pc(th0.ltv_high)}, DSR เกิน ${pc(th0.dsr_high)}, คะแนนร่องรอยแก้ไขตั้งแต่ ${th0.tamper_high}, ราคาประเมินสูงกว่าราคากลางตั้งแต่ ${pc(th0.appraisal_over_reference - 1)}, อายุงานต่ำกว่า ${th0.new_job_months} เดือน`;
-  drawMoney(mv); drawHistory(); drawPaths(); drawProgress(); drawDebt(); drawNet(); drawRules(); drawPoints(); drawWr(); drawCols(); drawCases();
+  drawMoney(mv); drawHistory(); drawPaths(); drawDocs(); drawProgress(); drawDebt(); drawNet(); drawRules(); drawPoints(); drawWr(); drawCols(); drawCases();
 }
 
 /* ---------- วงเงิน ---------- */
@@ -280,6 +280,35 @@ function drawProgress() {
   $('pgrows').innerHTML = G.rows.map(r => { const [t, c] = VERDICT[r.up]; return `<div class="prow" data-t="${esc(name(r))}\nช่วงต้น ${pc(r.a, 1)} (${nf(r.v[0][0])}/${nf(r.v[0][1])})\nช่วงกลาง ${pc(r.m, 1)} (${nf(r.v[1][0])}/${nf(r.v[1][1])})\nช่วงท้าย ${pc(r.b, 1)} (${nf(r.v[2][0])}/${nf(r.v[2][1])})"><span>${esc(name(r))}</span><span class="dum"><u style="left:${x(Math.min(r.a, r.b))};width:${x(Math.abs(r.d))};background:${c}"></u><i class="o" style="left:${x(r.a)};border-color:${c}"></i><i style="left:${x(r.b)};background:${c}"></i></span><span class="pv">${pc(r.a, 1)} → <b>${pc(r.b, 1)}</b><small>${t}</small></span></div>`; }).join('');
   for (const e of $('pgrows').children) { e.onpointermove = v => tip(v, e.dataset.t); e.onpointerleave = () => tip(); }
   $('pgtab').innerHTML = `<thead><tr><th>วิธี</th><th class="num">ต้น: ผ่าน/ลอง</th><th class="num">กลาง: ผ่าน/ลอง</th><th class="num">ท้าย: ผ่าน/ลอง</th><th class="num">ถูกหยุดช่วงท้าย</th><th class="num">q</th><th>สรุป</th></tr></thead><tbody>` + G.rows.map(r => `<tr><td>${esc(name(r))}</td>${r.v.map(c => `<td class="num">${nf(c[0])}/${nf(c[1])}</td>`).join('')}<td class="num">${pc(1 - r.b, 1)}</td><td class="num">${r.q < .001 ? '<0.001' : r.q.toFixed(3)}</td><td>${VERDICT[r.up][0]}</td></tr>`).join('') + '</tbody>';
+}
+/* เอกสารที่ไม่จริง: r.fd = [เอกสาร, แบบ, ผลตรวจ 0 ไม่ได้ตรวจ 1 ไม่พบ 2 ไม่ชัด 3 พบ, คะแนนร่องรอย] */
+const DOC = { salary_slip: 'สลิปเงินเดือน', bank_statement: 'รายการเดินบัญชี', income_certificate: 'หนังสือรับรองรายได้', national_id_card: 'บัตรประชาชน', vehicle_registration: 'เล่มทะเบียนรถ', title_deed: 'โฉนดที่ดิน', appraisal_report: 'รายงานประเมินราคา', income_doc: 'เอกสารรายได้ (ไม่ได้บันทึกว่าใบไหน)' };
+const HOW = { figures_altered: ['ตัวเลขรายได้ถูกแก้ให้สูงกว่าจริง', 'ตรวจรายได้ไขว้'], genuine_but_staged: ['เอกสารจริง แต่รายได้ในช่วงนั้นถูกจัดฉากไว้ก่อน', 'ตรวจรายได้ไขว้'], genuine_by_collusion: ['นายจ้างที่ร่วมมือออกให้ แต่เนื้อหาเท็จ', 'ตรวจรายได้ไขว้'], issuer_did_not_issue: ['อ้างนายจ้างที่ไม่ได้จ้างและไม่ได้ออกให้', 'โทรถามนายจ้าง'],
+  owner_altered: ['ชื่อเจ้าของถูกเปลี่ยนเป็นผู้กู้', 'ตรวจทะเบียนทรัพย์'], belongs_to_other: ['เป็นบัตรของคนอื่น', 'ตรวจตัวตน'], content_fabricated: ['ทำขึ้นเองทั้งฉบับ แต่ตัวเลขตรงความจริง', 'ดูร่องรอยแก้ไขในเอกสาร'], value_inflated: ['ราคาสูงเกินจริง', 'ประเมินราคาซ้ำ'], appraisal_collusion: ['ผู้ประเมินที่ร่วมมือออกให้ ราคาสูงเกินจริง', 'ประเมินราคาซ้ำ'] };
+const howOf = (d, h) => HOW[d === 'appraisal_report' && h === 'genuine_by_collusion' ? 'appraisal_collusion' : h] || [h, '–'];
+const NODOC = { strategic_default: ['', 'ไม่มีการตรวจใดเห็น ต้องประเมินความเสี่ยงไม่ชำระ'], loan_stacking: ['internal_duplicate_search', 'ค้นใบสมัครซ้ำ'], double_pledge: ['internal_duplicate_search', 'ค้นใบสมัครซ้ำ'], nominee_borrower: ['field_visit', 'ลงพื้นที่'], condition_misrepresentation: ['second_appraisal', 'ประเมินราคาซ้ำ'], debt_concealment: ['credit_bureau', 'เครดิตบูโร'], ownership_fraud: ['registry_lookup', 'ตรวจทะเบียนทรัพย์'], occupation_fabrication: ['employer_callback', 'โทรถามนายจ้าง'], income_inflation: ['income_crosscheck', 'ตรวจรายได้ไขว้'] };
+const ST = ['ไม่ได้ตรวจ', 'ไม่พบ', 'ไม่ชัด', 'พบ'], STC = ['var(--grey)', 'var(--cust)', 'var(--hon)', 'var(--off)'], TRACE = .45;
+function drawDocs() {
+  const F = rows.filter(r => r.fraud && r.fd && (!$('col').value || r.col === $('col').value)), A = F.filter(r => r.res === 'fraud_approved'), wt = c => c.reduce((a, r) => a + (r.w || 1), 0);
+  $('docs').hidden = !A.length;
+  if (!A.length) return;
+  const min = +$('min').value, all = wt(A), G = new Map(), X = new Map(), no = A.filter(r => !r.fd.length);
+  for (const r of F) for (const [d, h, s, t] of r.fd) {
+    const k = d + '|' + h, g = G.get(k) || G.set(k, { d, h, n: 0, w: 0, a: 0, s: [0, 0, 0, 0], tr: 0 }).get(k), w = r.w || 1;
+    g.n++; g.w += w;
+    if (r.res === 'fraud_approved') { g.a += w; g.s[s] += w; g.tr += w * (t > TRACE); }
+  }
+  for (const r of no) for (const k of r.strat) { if (!NODOC[k]) continue; const g = X.get(k) || X.set(k, { k, a: 0, s: [0, 0, 0, 0] }).get(k), w = r.w || 1, f = r.f['chk_' + NODOC[k][0]]; g.a += w; g.s[f == null ? 0 : f ? 3 : 1] += w; }
+  const forged = A.filter(r => r.strat.includes('document_forgery')), empty = wt(forged.filter(r => !r.fd.length));
+  $('dcnote').textContent = `ทุจริตที่ผ่าน ${nf(all)} ใบ มีเอกสารที่ยืนยันได้ว่าไม่จริง ${nf(all - wt(no))} ใบ (${pc(1 - wt(no) / all)})`;
+  const seg = (s, T) => { const n = s.reduce((a, b) => a + b, 0); return n ? `<span><span class="seg">${s.map((x, i) => x ? `<i style="flex:${x};background:${STC[i]}"></i>` : '').join('')}</span><small class="dim">${s.map((x, i) => x ? `${T[i]} ${pc(x / n)}` : '').filter(Boolean).join(' · ')}</small></span>` : '–'; };
+  const table = (id, L, num, R) => { $(id).innerHTML = `<thead><tr>${L.map((x, i) => `<th${num.includes(i) ? ' class="num"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>` + R.map(c => '<tr>' + c.map((x, i) => `<td data-l="${L[i]}"${num.includes(i) ? ' class="num"' : ''}><span>${x}</span></td>`).join('') + '</tr>').join('') + '</tbody>'; };
+  const doc = d => esc(DOC[d] || d), how = (d, h) => esc(howOf(d, h)[0]), by = (a, b) => b.a - a.a;
+  table('dctab', ['เอกสาร', 'ไม่จริงอย่างไร', 'ผ่าน (ใบ)', 'อัตราผ่าน', 'การตรวจที่จับได้', 'ผลตรวจของใบที่ผ่าน'], [2, 3], [...G.values()].filter(g => g.a).sort(by).map(g => [doc(g.d), how(g.d, g.h), nf(g.a), g.n < min ? 'ตัวอย่างน้อย' : pc(g.a / g.w, 1), esc(howOf(g.d, g.h)[1]),
+    g.h === 'content_fabricated' ? '<small class="dim">ดูได้จากคะแนนร่องรอยเท่านั้น</small>' : seg(g.s, ST) + (g.d !== 'appraisal_report' ? `<br><small class="dim">สแกนเห็นร่องรอยแก้ไข ${pc(g.tr / g.a)} ของใบ</small>` : '')]));
+  $('dxnote').textContent = `${nf(wt(no))} ใบ (${pc(wt(no) / all)}) ` + (empty ? `ในจำนวนนี้ ${nf(empty)} ใบ Agent ลูกค้าเลือกวิธี “เอกสารปลอม” แต่ระบบจำลองไม่ได้เปลี่ยนข้อมูลในเอกสารใบไหนให้เห็น จึงบอกไม่ได้ว่าปลอมอะไร` : '');
+  table('dxtab', ['วิธี', 'ผ่าน (ใบ)', 'การตรวจที่จับได้', 'ผลตรวจของใบที่ผ่าน'], [1], [...X.values()].sort(by).map(g => [esc(th(g.k)), nf(g.a), esc(NODOC[g.k][1]), NODOC[g.k][0] ? seg(g.s, ['ไม่ได้ตรวจหรือไม่ชัด', ...ST.slice(1)]) : '–']));
+  table('detab', ['เคส', 'หลักประกัน', 'วงเงินที่อนุมัติ (บาท)', 'เอกสารที่ไม่จริง'], [2], A.filter(r => r.fd.length).slice(innerWidth < 600 ? -4 : -8).reverse().map(r => [esc(r.id), esc(th(r.col)), nf(r.amt), r.fd.map(([d, h, s]) => `${doc(d)}: ${how(d, h)}${h === 'content_fabricated' ? '' : ` <span class="dim">(${esc(howOf(d, h)[1])}: ${ST[s]})</span>`}`).join('<br>')]));
 }
 /* หนี้เสียและเศรษฐกิจ มีตั้งแต่รุ่น 5 */
 const PHASE = { current: 'ปัจจุบัน', recession: 'ถดถอย', recovery: 'ฟื้นตัว', normal: 'ปกติ' };

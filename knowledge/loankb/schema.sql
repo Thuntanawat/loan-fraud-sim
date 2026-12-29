@@ -1,4 +1,4 @@
--- loan-sim knowledge DB, schema 0.4 (SQLite). Prefix บอกว่าใครเห็นได้:
+-- loan-sim knowledge DB, schema 0.5 (SQLite). Prefix บอกว่าใครเห็นได้:
 --   post_  = รู้หลังอนุมัติไปแล้วหลายเดือน
 --   obs_   = รู้ได้ตอนตัดสินใจ   truth_ = เฉลยซ่อน   kn_ / v_ = สรุปหลังจบรอบ (ใช้เฉลย)
 CREATE TABLE IF NOT EXISTS run (
@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS truth_label (
   true_monthly_income INTEGER, true_occupation TEXT, true_monthly_debt INTEGER,
   true_collateral_value INTEGER, true_owner INTEGER, true_lien INTEGER, tactics TEXT,
   true_monthly_expenses INTEGER, true_household_aid INTEGER, true_income_shock INTEGER, true_financial_pressure REAL,
+  n_false_items INTEGER,  -- NULL = ยังไม่ได้แยกรายละเอียดการปลอม
   extra_json TEXT,
   PRIMARY KEY (run_id, application_id),
   FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
@@ -107,6 +108,17 @@ CREATE TABLE IF NOT EXISTS truth_manipulation (
   FOREIGN KEY (run_id, application_id) REFERENCES truth_label(run_id, application_id)
 );
 CREATE INDEX IF NOT EXISTS ix_manip_type ON truth_manipulation(fraud_type);
+-- อะไรเท็จ เท็จแบบไหน และทำไมจึงพบหรือไม่พบ (1 แถวต่อ 1 รายการในใบทุจริต)
+CREATE TABLE IF NOT EXISTS truth_falsification (
+  run_id TEXT NOT NULL, application_id TEXT NOT NULL, position INTEGER NOT NULL,
+  item TEXT NOT NULL, is_document INTEGER NOT NULL CHECK (is_document IN (0,1)),
+  method TEXT NOT NULL, fraud_type TEXT NOT NULL,
+  declared, actual, certain INTEGER,
+  gap TEXT NOT NULL, detection_json TEXT, signals_json TEXT, summary_th TEXT, extra_json TEXT,
+  PRIMARY KEY (run_id, application_id, position),
+  FOREIGN KEY (run_id, application_id) REFERENCES truth_label(run_id, application_id)
+);
+CREATE INDEX IF NOT EXISTS ix_false_item ON truth_falsification(item, method);
 CREATE TABLE IF NOT EXISTS truth_outcome (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,      -- ลำดับรอบที่จบแล้ว เพิ่มขึ้นเสมอ
   run_id TEXT NOT NULL, application_id TEXT NOT NULL,
@@ -189,7 +201,10 @@ CREATE VIEW IF NOT EXISTS v_round AS
     o.result, o.winner, o.rounds, o.decisive_codes, o.loss_exposure_thb, o.verification_cost_thb,
     o.eligible_on_truth, t.tactics,
     a.economy_phase, o.would_default, o.default_type, o.defaulted,
-    o.credit_loss_thb, o.kept_thb, o.profit_thb
+    o.credit_loss_thb, o.kept_thb, o.profit_thb,
+    t.n_false_items,
+    (SELECT json_group_array(summary_th) FROM (SELECT summary_th FROM truth_falsification f
+       WHERE f.run_id = o.run_id AND f.application_id = o.application_id ORDER BY position)) AS falsifications
   FROM truth_outcome o
   JOIN run r ON r.run_id = o.run_id
   JOIN obs_application a ON a.run_id = o.run_id AND a.application_id = o.application_id
@@ -227,3 +242,26 @@ CREATE VIEW IF NOT EXISTS kn_credit_result AS
     SUM(profit_thb * sample_weight) AS profit_thb
   FROM v_round WHERE decision = 'approve' AND would_default IS NOT NULL
   GROUP BY 1, 2, 3, 4;
+
+-- รายการเท็จทีละรายการ พร้อมผลของใบสมัคร
+CREATE VIEW IF NOT EXISTS v_falsification AS
+  SELECT o.seq, r.is_sample, f.run_id, f.application_id, f.position, a.collateral_type, a.branch_id,
+    a.requested_amount, o.result, f.item, f.is_document, f.method, f.fraud_type, f.declared, f.actual,
+    f.certain, f.gap, f.detection_json, f.signals_json, f.summary_th,
+    t.customer_agent_version, t.sample_weight
+  FROM truth_falsification f
+  JOIN truth_label t USING (run_id, application_id)
+  JOIN truth_outcome o USING (run_id, application_id)
+  JOIN obs_application a USING (run_id, application_id)
+  JOIN run r USING (run_id);
+
+-- อะไรปลอม ปลอมแบบไหน ผ่านบ่อยแค่ไหน และใบที่ผ่านนั้นผ่านเพราะอะไร
+CREATE VIEW IF NOT EXISTS kn_falsification AS
+  SELECT run_id, is_sample, is_document, item, method, COUNT(*) AS n, SUM(sample_weight) AS n_weighted,
+    SUM(result = 'fraud_approved') AS n_approved,
+    ROUND(SUM((result = 'fraud_approved') * sample_weight) / SUM(sample_weight), 4) AS approve_rate,
+    SUM(result = 'fraud_approved' AND gap = 'not_checked') AS passed_not_checked,
+    SUM(result = 'fraud_approved' AND gap = 'checked_but_missed') AS passed_checked_but_missed,
+    SUM(result = 'fraud_approved' AND gap = 'no_direct_check') AS passed_no_direct_check,
+    SUM(result = 'fraud_approved' AND gap = 'found') AS passed_although_found
+  FROM v_falsification GROUP BY 1, 2, 3, 4, 5;
