@@ -40,6 +40,37 @@ def table(rows, path):
     return t
 
 
+def repayment(d, f, h, out):
+    """หนี้เสีย: ใครเป็น และการปฏิเสธเพราะเสี่ยงไม่จ่ายถูกคนแค่ไหน (would_default บอกได้แม้ใบที่ไม่ได้ปล่อยกู้)"""
+    d = d.assign(bad=d.would_default.fillna(0).astype(bool))
+    f, h = d.loc[f.index], d.loc[h.index]
+    honest = d[d.is_fraud == 0]
+    groups = {"สุจริต": honest, "ทุจริตทั้งหมด": f, "ทุจริต: มิจฉาชีพ": f[f.who == "professional"], "ทุจริต: คนเดือดร้อน": f[f.who == "in_need"],
+              "ทุจริต: ตั้งใจเบี้ยวอย่างเดียว": f[f.types.map(lambda t: set(t) == {"strategic_default"})],
+              "ทุจริต: ตั้งใจเบี้ยวร่วมกับวิธีอื่น": f[f.types.map(lambda t: "strategic_default" in t and len(t) > 1)],
+              "ทุจริต: ไม่ได้ตั้งใจเบี้ยว": f[f.types.map(lambda t: "strategic_default" not in t)]}
+    rows, allok = [], d[d.ok]
+    for n, x in groups.items():
+        ok, no = x[x.ok], x[x.unable]
+        b = rate(ok, "bad")
+        rows.append({"group": n, "applications": len(x), "approved": rate(x, "ok")["rate"], "loans": len(ok), "bad_debt": b["rate"], "low": b["low"], "high": b["high"],
+                     "share_of_loans": ok.w.sum() / allok.w.sum(), "share_of_credit_loss": (ok.credit_loss_thb * ok.w).sum() / (allok.credit_loss_thb * allok.w).sum(),
+                     "refused_as_unable": rate(x, "unable")["rate"], "refused_rightly": rate(no, "bad")["rate"]})
+    table(rows, out / "repayment.csv")
+    rows = []
+    for name, col in PLAIN.items():
+        for v, x in h.groupby(col):
+            rows.append({"dimension": name, "value": v, "n": len(x), "refused_as_unable": rate(x, "unable")["rate"], "bad_debt": rate(x[x.ok], "bad")["rate"]})
+    for name, (col, edges) in BANDS.items():
+        for v, x in h.groupby(pd.cut(h[col], edges), observed=True):
+            rows.append({"dimension": name, "value": str(v), "n": len(x), "refused_as_unable": rate(x, "unable")["rate"], "bad_debt": rate(x[x.ok], "bad")["rate"]})
+    table(rows, out / "repayment_dimensions.csv")
+    no = h[h.unable]
+    return {"bad_debt": rate(allok, "bad"), "credit_loss_per_lent": float((allok.credit_loss_thb * allok.w).sum() / (allok.amount * allok.w).sum()),
+            "eligible_honest_refused_as_unable": rate(h, "unable"), "of_those_would_have_repaid": 1 - rate(no, "bad")["rate"] if len(no) else None,
+            "fraud_refused_as_unable": rate(f, "unable")}
+
+
 def analyse(d, out):
     f, h = d[d.is_fraud == 1], d[d.honest_ok]
     a, b, fa, ok = f[f.ok], f[~f.ok], h[h.false_alarm], h[h.ok]
@@ -147,6 +178,9 @@ def analyse(d, out):
         rows.append({"rule": r, "blocked_fraud": good, "false_alarm": bad, "fraud_per_false_alarm": good / max(1, bad)})
     if rows:
         table(rows, out / "officer_rules.csv")
+
+    if d.would_default.notna().any():
+        s["repayment"] = repayment(d, f, h, out)
 
     # ---- ใบที่อนุมัติแล้ว: อะไรยังแยกทุจริตออกจากสุจริตได้
     rows = []

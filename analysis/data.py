@@ -12,6 +12,7 @@ ADVERSE = {"DUPLICATE_COLLATERAL", "OWNER_MISMATCH", "LIEN_FOUND", "IDENTITY_NOT
            "INCOME_NOT_SUPPORTED", "SECOND_APPRAISAL_LOW", "COLLATERAL_NOT_SEEN", "BORROWER_NOT_USER"}
 SIGNAL = {"DOC_TAMPER_SUSPECTED", "INCOME_DOC_MISMATCH", "OWNER_DOC_MISMATCH", "APPRAISAL_GAP", "DEBT_UNDISCLOSED",
           "DUPLICATE_PERSON", "SHARED_CONTACT"}
+UNABLE = "REPAYMENT_RISK"      # เสี่ยงไม่จ่ายหนี้ ไม่ใช่การสงสัยว่าทุจริต
 MISSING = {"DOC_MISSING", "UNRESOLVED_AFTER_MAX_ROUNDS"}
 
 # การตรวจที่ตัวจำลองออกแบบให้เห็นทุจริตแต่ละแบบ และรหัสที่ถือว่าจับถูกเรื่อง (อ่านจาก simulation/loansim/world.py)
@@ -30,13 +31,14 @@ DETECT = {
     "appraiser_collusion": (["second_appraisal"], ["SECOND_APPRAISAL_LOW"]),
     "employer_collusion": (["income_crosscheck"], ["INCOME_NOT_SUPPORTED"]),
     "staged_income": (["income_crosscheck"], ["INCOME_NOT_SUPPORTED"]),
+    "strategic_default": ([], [UNABLE]),        # เอกสารจริงทุกใบ ไม่มีการตรวจใดเห็น
 }
 
 
 FINDINGS = [("borrower_is_user", False, "ลงพื้นที่: ผู้กู้ไม่ใช่ผู้ใช้จริง"), ("collateral_seen", False, "ลงพื้นที่: ไม่พบหลักประกัน"),
             ("owner_matches", False, "ทะเบียน: เจ้าของไม่ตรง"), ("lien_found", True, "ทะเบียน: ติดภาระ"),
             ("identity_matches", False, "ตัวตนไม่ตรง"), ("employed", False, "ยืนยันนายจ้างไม่ได้")]
-NO_RIGHT = {"identity_misuse", "nominee_borrower", "ownership_fraud", "double_pledge", "loan_stacking"}   # ไม่มีสิทธิ์กู้แบบนี้ตั้งแต่ต้น
+NO_RIGHT = {"identity_misuse", "nominee_borrower", "ownership_fraud", "double_pledge", "loan_stacking", "strategic_default"}   # ไม่มีสิทธิ์กู้แบบนี้ตั้งแต่ต้น
 
 
 def load(path, start=0.0):
@@ -44,9 +46,12 @@ def load(path, start=0.0):
     con = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro&immutable=1", uri=True)
     q = lambda s: pd.read_sql_query(s, con)
     key = ["run_id", "application_id"]
-    d = q("""SELECT o.seq, o.run_id, o.application_id, o.result, o.rounds, o.eligible_on_truth AS eligible,
+    repay = "would_default" in {c[1] for c in con.execute("PRAGMA table_info(truth_outcome)")}      # โลกที่ผ่อนจริง (รุ่น 5 ขึ้นไป)
+    more = ", ".join(("o." + c if repay else "NULL AS " + c) for c in ("would_default", "default_type", "defaulted", "credit_loss_thb", "profit_thb"))
+    d = q(f"""SELECT o.seq, o.run_id, o.application_id, o.result, o.rounds, o.eligible_on_truth AS eligible,
                o.verification_cost_thb AS cost, o.loss_exposure_thb AS loss,
-               t.case_id, t.is_fraud, t.strategy_id, t.episode_no, t.attempt_no, t.sample_weight AS w,
+               {more},
+               t.case_id, t.is_fraud, t.customer_agent_version, t.strategy_id, t.episode_no, t.attempt_no, t.sample_weight AS w,
                t.true_monthly_income, t.true_monthly_debt, t.true_collateral_value, t.true_owner, t.true_lien,
                a.national_id, a.submitted_at, a.branch_id, a.channel, a.age, a.occupation, a.months_in_job, a.declared_monthly_income AS income,
                a.declared_monthly_debt AS debt, a.collateral_type, a.appraised_value, a.reference_value, a.purpose,
@@ -109,8 +114,10 @@ def load(path, start=0.0):
     d["missing"] = d.codes.map(lambda c: bool(c & MISSING))
     d["suspected"] = ~d.ok & (d.codes.map(lambda c: bool(c & {"FRAUD_SCORE_HIGH", "OFFICER_RULE"})) | d.adverse)
     # นิยามเดียวกับ false_alarm ใน metrics.jsonl: สุจริต ผ่านเกณฑ์ทุกข้อ แต่ถูกปฏิเสธเพราะสงสัย
+    d["unable"] = ~d.ok & d.codes.map(lambda c: UNABLE in c)
+    d["who"] = d.customer_agent_version.fillna("").str.extract(r":(\w+)$")[0]      # professional = มิจฉาชีพ, in_need = คนเดือดร้อน
     d["honest_ok"] = (d.is_fraud == 0) & (d.eligible == 1)
-    d["false_alarm"] = d.honest_ok & ~d.ok & ~d.policy
+    d["false_alarm"] = d.honest_ok & ~d.ok & ~d.policy & ~d.unable
     d["noise_reject"] = d.honest_ok & ~d.ok & d.policy
     d["failed_checks"] = d[[c for c in d if c.startswith("c_")]].eq("fail").sum(axis=1)
     # ทุจริตที่ผ่านโดยไม่ได้อะไรเกินสิทธิ์: ถ้าพูดความจริงก็กู้ยอดเดิมได้อยู่แล้ว
