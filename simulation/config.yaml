@@ -261,3 +261,66 @@ profiles:
   v4_normal:    {extends: v4, economy: {fixed_phase: normal}}
   v4_current:   {extends: v4, economy: {fixed_phase: current}}
   v4_recession: {extends: v4, economy: {fixed_phase: recession}}
+  v5:                              # v4 + ขบวนการจัดหารถของคนอื่นมาหลอกจำนำ (ค่าทั้งหมด assumed)
+    extends: v4
+    signals:
+      recent_transfer_days: 60     # โอนภายในกี่วันจึงขอตรวจเพิ่ม
+      holding_gap_days: 120        # แจ้งว่าถือครองนานกว่าทะเบียนเกินกี่วัน
+    checks:
+      previous_owner_check: {cost: 40, hours: 6, inconclusive: 0.18, sens: 0.75, false_fail: 0.03}
+    world:
+      version: 5
+      referral_rate: 0.30          # ลูกค้าที่มีผู้แนะนำ
+      referrers: 120
+      referrer_size_skew: 0.6
+      family_contact_rate: 0.025   # คนสุจริตที่ใช้เบอร์และที่อยู่ร่วมกับลูกค้าเดิมในครอบครัว
+      resold_vehicle_rate: 0.015   # รถที่เจ้าของเดิมเคยยื่นไว้แล้วขายต่อ
+      holding:                     # ลำดับของ source: ซื้อใหม่, เต็นท์, ซื้อจากบุคคล, ครอบครัว
+        vehicle_source: [38, 27, 22, 13]
+        property_source: [30, 5, 25, 40]
+        median_months: {vehicle: 26, property: 90}
+        recent_purchase_rate: 0.12 # เพิ่งซื้อรถไม่เกิน 3 เดือน
+        pending_rate: 0.45         # ในคนที่ซื้อไม่เกิน 1 เดือน กี่ส่วนที่ทะเบียนยังไม่อัปเดต
+        late_registration_rate: 0.06
+        ring_source: [30, 55, 15]  # ขบวนการอ้างว่าได้รถจาก: เต็นท์, บุคคล, ครอบครัว
+        ring_aged: 0.45            # intensity 1 = กี่ส่วนที่โอนไว้ล่วงหน้าหลายเดือน
+        ring_unfiled: 0.35         # intensity 0 = กี่ส่วนที่ไม่มีการโอนเลย
+        ring_pending: 0.20
+        ring_false_story: 0.5      # intensity 0 = กี่ส่วนที่แจ้งระยะถือครองนานเกินทะเบียน
+    fraud:
+      vehicle_rings: 5
+      vehicle_ring_uses: 40        # ใช้ครบกี่ครั้งแล้วถูกแทนด้วยขบวนการใหม่
+      ring_handlers: 8             # เบอร์และที่อยู่ของแต่ละขบวนการ
+      ring_contact_use: [0.10, 0.30]     # ค่าเริ่ม, เพิ่มตาม intensity
+      ring_referrer_use: [0.25, 0.40]
+      ring_vehicle_reuse: 0.25     # intensity 1 = โอกาสนำรถคันเดิมกลับมา
+      ring_visit_unseen: 0.20      # ลงพื้นที่แล้วไม่พบรถ
+      ring_visit_use_sens: {coached: 0.55, alone: 0.80}
+      use_mismatch: {family: 0.25, other: 0.05}
+      ring_coaching: 0.40          # intensity 1 ลดโอกาสที่เจ้าของเดิมบอกความจริงลงเท่านี้
+      generator_plans:
+        - {weight: 10, types: [income_inflation, document_forgery]}
+        - {weight: 5,  types: [occupation_fabrication, income_inflation, document_forgery]}
+        - {weight: 7,  types: [collateral_overvaluation]}
+        - {weight: 5,  types: [condition_misrepresentation]}
+        - {weight: 7,  types: [double_pledge]}
+        - {weight: 5,  types: [ownership_fraud, document_forgery]}
+        - {weight: 5,  types: [identity_misuse, document_forgery]}
+        - {weight: 5,  types: [nominee_borrower]}
+        - {weight: 5,  types: [debt_concealment]}
+        - {weight: 7,  types: [loan_stacking]}
+        - {weight: 7,  types: [appraiser_collusion]}
+        - {weight: 7,  types: [employer_collusion]}
+        - {weight: 7,  types: [staged_income]}
+        - {weight: 12, types: [strategic_default]}
+        - {weight: 6,  types: [strategic_default, collateral_overvaluation]}
+        - {weight: 9,  types: [vehicle_ring]}
+        - {weight: 4,  types: [vehicle_ring, income_inflation, document_forgery]}
+        - {weight: 4,  types: [vehicle_ring, document_forgery]}
+    repayment:
+      walk_away: {vehicle_ring: 0.88}
+      ring_recovery_rate: 0.15     # โอนชื่อไว้แล้ว บริษัทยึดขายได้กี่ส่วน
+      ring_missing_share: 0.5      # ที่เหลือ หารถไม่พบกี่ส่วน นอกนั้นเจ้าของจริงทวงคืน
+  v5_normal:    {extends: v5, economy: {fixed_phase: normal}}
+  v5_current:   {extends: v5, economy: {fixed_phase: current}}
+  v5_recession: {extends: v5, economy: {fixed_phase: recession}}

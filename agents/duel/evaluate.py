@@ -13,20 +13,23 @@ from multiprocessing import Pool
 
 from . import config
 from .customer import LearningCustomer, RandomCustomer
-from .engine import Duel, knowledge
+from .engine import Duel, knowledge, kpi
 from .inventor import InventiveCustomer
 from .motive import MotivatedCustomer
 from .officer import LearningOfficer, RuleOfficer
 from .preventive import PreventiveOfficer
+from .adaptive import AdaptiveOfficer
 from .prudent import PrudentOfficer
 from .rewarded import RewardedOfficer
 from .rules import RuleMakingOfficer
 
 CUSTOMERS = {"random": RandomCustomer, "learning": LearningCustomer, "inventive": InventiveCustomer, "motivated": MotivatedCustomer}
-OFFICERS = {"fixed_rules": RuleOfficer, "learning": LearningOfficer, "rule_maker": RuleMakingOfficer, "rewarded": RewardedOfficer, "preventive": PreventiveOfficer, "prudent": PrudentOfficer}
+OFFICERS = {"fixed_rules": RuleOfficer, "learning": LearningOfficer, "rule_maker": RuleMakingOfficer, "rewarded": RewardedOfficer, "preventive": PreventiveOfficer, "prudent": PrudentOfficer, "adaptive": AdaptiveOfficer}
 
-SCENARIOS = {"start_fresh": {}, "carry_on": {}, "normal": {"world": "v3_normal"}, "recession": {"world": "v3_recession"},
-             "recession_no_motive": {"world": "v3_recession", "customer": {"motive": {"squeeze_weight": 0.0, "recession_weight": 0.0}}}}
+SCENARIOS = {
+             "adapts": {}, "never_adapts": {"officer": {"kpi": {"steer": False}}},
+             "start_fresh": {}, "carry_on": {}, "normal": {"world": "v5_normal"}, "recession": {"world": "v5_recession"},
+             "recession_no_motive": {"world": "v5_recession", "customer": {"motive": {"squeeze_weight": 0.0, "recession_weight": 0.0}}}}
 # name: (counted, out of)
 RATES = {"customer_win_rate": ("fraud_approved", "fraud"), "fraud_approved_with_gain_rate": ("fraud_approved_gain", "fraud"),
          "false_reject_rate": ("false_reject", "honest_eligible"), "false_alarm_rate": ("false_alarm", "honest_eligible"),
@@ -37,6 +40,17 @@ LOAN_RATES = {"default_rate": ("defaults", "loans"), "default_rate_honest": ("de
               "strategic_rate": ("defaults_strategic", "loans"), "good_payers_refused_rate": ("good_payers_refused", "good_payers"),
               "bad_payers_refused_rate": ("bad_payers_refused", "bad_payers"), "credit_loss_rate": ("credit_loss_thb", "lent_thb"),
               "profit_thb_per_case": ("profit_thb", "cases"), "loans_per_case": ("loans", "cases")}
+
+
+def targets_met(rows, cfg):
+    """Share of the months (groups of windows) in which each target was met, and all of them."""
+    n = cfg["officer"]["kpi"]["windows"]
+    months = [kpi(rows[i:i + n], cfg["officer"]["kpi"]) for i in range(0, len(rows) - n + 1, n)] if rows and rows[0].get("kpi") else []
+    if not months:
+        return {}
+    met = [[x["value"] <= x["target"] for x in m] for m in months]
+    return {"kpi_all_met_rate": sum(map(all, met)) / len(met), **{f"kpi_{x['name']}_met_rate": sum(m[i] for m in met) / len(met) for i, x in enumerate(months[0])},
+            **{f"kpi_{x['name']}": sum(m[i]["value"] for m in months) / len(months) for i, x in enumerate(months[0])}}
 
 
 def rates(rows):
@@ -59,7 +73,7 @@ def one(job):
             for q in n:
                 n[q] += v[q]
     fifths = [rates(d.rows[len(d.rows) * i // 5:len(d.rows) * (i + 1) // 5]) for i in range(5)]
-    return {"environment": d.env.name, "customer": cust, "officer": off, "seed": seed, **rates(d.rows[len(d.rows) // 2:]), "by_who": who,
+    return {"environment": d.env.name, "customer": cust, "officer": off, "seed": seed, **rates(d.rows[len(d.rows) // 2:]), **targets_met(d.rows[len(d.rows) // 2:], cfg), "by_who": who,
             "exam": [{k: x[k] for k in x if k.startswith("exam_")} | {"cases": x["total_cases"]} for x in d.rows if "exam_fraud" in x],
             "by_fifth": [p["customer_win_rate"] for p in fifths], "fifths": fifths}
 
@@ -89,13 +103,13 @@ def main():
     for i, (label, _, cust, off, _) in enumerate(pairs):
         g = runs[i * a.seeds:(i + 1) * a.seeds]
         row = {**label, "customer": cust, "officer": off, "environment": g[0]["environment"], "seeds": len(g), "cases_each": a.cases}
-        for k in {**RATES, **LOAN_RATES}:
+        for k in [*RATES, *LOAN_RATES, *(k for k in g[0] if k.startswith("kpi_"))]:
             v = [r[k] for r in g if k in r]
             if v:
                 row[k], row[k + "_min"], row[k + "_max"] = sum(v) / len(v), min(v), max(v)
         row["runs"] = [{k: r[k] for k in ("seed", "customer_win_rate", "by_fifth", "fifths", "by_who", "exam")} for r in g]
         out.append(row)
-        print(label.get("scenario", f"{cust} {off}"), " ".join(f"{k} {row[k]:.3g} ({row[k + '_min']:.3g}-{row[k + '_max']:.3g})" for k in {**RATES, **LOAN_RATES} if k in row), flush=True)
+        print(label.get("scenario", f"{cust} {off}"), " ".join(f"{k} {row[k]:.3g} ({row[k + '_min']:.3g}-{row[k + '_max']:.3g})" for k in [*RATES, *LOAN_RATES, "kpi_all_met_rate"] if k in row), flush=True)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)
 

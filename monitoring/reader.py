@@ -63,6 +63,8 @@ def false_documents(docs, truth, kinds, vers):
         found[doc, how] = [doc, how, seen.get(check, 0), score if not old or old[3] is None else max(old[3], score or 0)]
 
     exact = truth.get("true_altered_documents")   # ตั้งแต่โลก v4 บันทึกว่าใบไหนถูกแก้ จึงไม่ต้องอนุมาน
+    if exact is None and truth.get("true_transfer_status"):   # โลก v5 ขึ้นไป ว่าง = ไม่มีใบไหนถูกแก้
+        exact = []
     for a in exact or []:
         put(a["doc_type"], a["method"], ALTERED.get(a["method"]), next((d for d in docs if d.get("document_id") == a.get("document_id")), None))
     for d in docs:
@@ -82,6 +84,9 @@ def false_documents(docs, truth, kinds, vers):
                 put(t, "owner_altered", "registry_lookup", d)
         elif t == "national_id_card" and "identity_misuse" in kinds:
             put(t, "belongs_to_other", "identity_check", d)
+    title = next((d for d in docs if d.get("doc_type") == "vehicle_registration"), None)
+    if "vehicle_ring" in kinds and truth.get("true_transfer_status") == "registered" and title and ("vehicle_registration", "owner_altered") not in found:
+        put("vehicle_registration", "sham_transfer", "previous_owner_check", title)
     if exact is None and kinds == {"document_forgery"}:   # โลก v2.1 ขึ้นไปทิ้งร่องรอยไว้ แต่ไม่ได้บันทึกว่าใบไหน
         put("income_doc", "content_fabricated", None)
     if "appraiser_collusion" in kinds:
@@ -155,7 +160,7 @@ class RunReader:
         for d in self._new("doc"):   # เอกสารที่ผู้กู้ส่งเพิ่มก่อนตัดสินรอบสุดท้าย
             self.doc.setdefault(d["application_id"], []).extend(d.get("documents") or [])
         for t in self._new("tru"):
-            self.tru[t["application_id"]] = {k: t.get(k) for k in ("true_monthly_income", "true_owner", "true_altered_documents")}
+            self.tru[t["application_id"]] = {k: t.get(k) for k in ("true_monthly_income", "true_owner", "true_altered_documents", "true_transfer_status")}
         for v in self._new("ver"):
             self.ver.setdefault(v["application_id"], []).append(v)
         for d in self._new("dec"):
@@ -221,11 +226,39 @@ class DbReader:
                 c[1] += r["n"]
         return {"types": types, "sets": {k: v for k, v in sets.items() if min(v[0][1], v[2][1]) >= 20}}
 
+    def rings(self, keep=40):
+        """ขบวนการจัดหารถของ run ล่าสุด (โลก v5 ขึ้นไป) นับถ่วงน้ำหนักให้ตรงกับจำนวนใบจริง
+        links = [ประเภทผู้แนะนำ, ผู้แนะนำ, สาขา, ใบสมัคร, ผ่าน]; referrers = ผู้แนะนำ → ใบทั้งหมดที่ส่ง รวมลูกค้าสุจริต"""
+        if "true_ring_id" not in {c[1] for c in self.con.execute("PRAGMA table_info(v_round)")}:
+            return None
+        run = self.con.execute("SELECT run_id FROM truth_outcome JOIN run USING (run_id) WHERE is_sample = ? ORDER BY seq DESC LIMIT 1", (int(self.sample),)).fetchone()
+        out = {}
+        for r in run and self.con.execute(
+                """SELECT true_ring_id id, referral_type kind, referrer_id ref, branch_id br, SUM(sample_weight) n,
+                          SUM((result = 'fraud_approved') * sample_weight) k, COUNT(*) kept,
+                          SUM(COALESCE(collateral_outcome IN ('missing', 'claimed'), 0) * sample_weight) lost,
+                          SUM(COALESCE(credit_loss_thb, 0) * sample_weight) loss
+                   FROM v_round WHERE run_id = ? AND true_ring_id IS NOT NULL GROUP BY 1, 2, 3, 4""", (run[0],)).fetchall() or []:
+            g = out.setdefault(r["id"], {"id": r["id"], "n": 0, "k": 0, "kept": 0, "lost": 0, "loss": 0, "links": []})
+            for c in ("n", "k", "kept", "lost", "loss"):
+                g[c] += r[c]
+            g["links"].append([r["kind"] or "none", r["ref"], r["br"], r["n"], r["k"]])
+        if not out:
+            return None
+        top = sorted(out.values(), key=lambda g: (-g["k"], -g["n"]))[:keep]
+        refs = {x[1] for g in top for x in g["links"] if x[1]}
+        sent = {r[0]: r[1] for r in self.con.execute(
+            "SELECT referrer_id, SUM(sample_weight) FROM v_round WHERE run_id = ? AND referrer_id IS NOT NULL GROUP BY 1", (run[0],)) if r[0] in refs}
+        return {"total": len(out), "all": {c: sum(g[c] for g in out.values()) for c in ("n", "k", "lost", "loss")}, "rings": top, "referrers": sent}
+
     @staticmethod
     def truth(get):
         t = dict(get("*", "truth_label")[0])
         more = json.loads(t.get("extra_json") or "{}")
-        return {**{k: t.get(k) for k in ("true_monthly_income", "true_owner")}, "true_altered_documents": more.get("true_altered_documents")}
+        exact = t.get("true_altered_documents") or more.get("true_altered_documents")   # เป็นคอลัมน์ตั้งแต่ schema 0.6
+        exact = json.loads(exact) if isinstance(exact, str) else exact
+        return {**{k: t.get(k) for k in ("true_monthly_income", "true_owner")}, "true_altered_documents": exact,
+                "true_transfer_status": t.get("true_transfer_status") or more.get("true_transfer_status")}
 
     def poll(self, limit=5000):
         rows = []
@@ -293,6 +326,10 @@ def read_points(path, keep=2000):
                                                      # คนที่จะจ่ายครบและคนที่จะเป็นหนี้เสีย กับจำนวนที่ถูกปฏิเสธเพราะเสี่ยงไม่ชำระหนี้
                                                      ("gp", "good_payers"), ("gpr", "good_payers_refused"), ("bp", "bad_payers"), ("bpr", "bad_payers_refused"),
                                                      ("ps", "pressure"), ("xb", "exam_bad_payers_found_rate")) if b in m},
+                             # KPI ตั้งแต่รุ่น 6: [ชื่อ, เป้า, max หรือ min, ค่าของ 3 หน้าต่างล่าสุดรวมกัน], เจ้าหน้าที่เตือนตัวเองหรือไม่
+                             **({"kp": [[k["name"], k["target"], k["direction"], k["value"]] for k in m["kpi"]], "al": bool((m.get("officer_view") or {}).get("alert"))} if m.get("kpi") else {}),
+                             # ใครทุจริต → [ครั้งที่ลอง, สำเร็จ, เงินเกินสิทธิ์]
+                             **({"bw": {k: [v["attempts"], v["wins"], v["illicit_thb"]] for k, v in m["by_who"].items()}} if m.get("by_who") else {}),
                              **({"ph": max(m["phases"], key=m["phases"].get)} if m.get("phases") else {})})
     return rows[-keep:]
 
@@ -302,7 +339,7 @@ def read_exams(path):
     d, out = json.loads(Path(path).read_text(encoding="utf-8")), []
     for g in d if isinstance(d, list) else []:
         runs = [r["exam"] for r in g.get("runs") or [] if r.get("exam")]
-        if runs:
+        if runs and g.get("scenario") != "never_adapts":   # ตัวเทียบที่ปิดความสามารถไว้ ดูได้ในตาราง KPI
             out.append({"who": g["officer"], "seeds": len(runs),
                         "at": [[round(sum(e["cases"] for e in x) / len(x)), round(sum(e["exam_fraud_blocked_rate"] for e in x) / len(x), 4)]
                                for x in zip(*runs)]})
@@ -316,7 +353,7 @@ def read_compare(path):
     """evaluation.json และ economy.json: ค่าเฉลี่ยทุกชุดสุ่มของแต่ละแถว เฉพาะไฟล์ที่วัดหนี้เสีย พร้อมค่าต่ำสุดและสูงสุดของอัตราหนี้เสีย"""
     d = json.loads(Path(path).read_text(encoding="utf-8"))
     return [{"who": g["officer"], "scene": g.get("scenario"), "seeds": g["seeds"], "each": g["cases_each"],
-             **{k: round(g[k], 4) for k in (*RATES, "default_rate_min", "default_rate_max") if k in g}}
+             **{k: round(g[k], 4) for k in (*RATES, "default_rate_min", "default_rate_max", "kpi_all_met_rate", "kpi_all_met_rate_min", "kpi_all_met_rate_max") if k in g}}
             for g in (d if isinstance(d, list) else []) if "default_rate" in g]
 
 

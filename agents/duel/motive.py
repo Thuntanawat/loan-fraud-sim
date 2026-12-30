@@ -9,8 +9,11 @@ household income, and recession. It changes three things, all GUESSES set in con
 Desperation grows on top of it with every refusal in a row: a family to feed and creditors at the door leave
 no room to stop. A desperate customer never gives up, turns to schemes hardly tried before, and somebody who
 had only lied about their own file starts to combine more lies and to take part in other people's schemes.
+Two kinds of fraudster learn separately. The professional poses as a customer and does this for a living: when
+its schemes stop paying it notices and turns to new ones, whatever the economy. The person in need is a real
+customer under pressure, and may be recruited by a ring that lends vehicles to be pledged.
 Honest applicants live under the same pressure, in the simulator, so pressure alone proves nothing.
-With no pressure the customer is exactly the version 3 customer.
+With no pressure and "restless" 0 the customer is exactly the version 3 customer.
 """
 from .inventor import InventiveCustomer
 
@@ -29,7 +32,8 @@ def pressure(economy, cfg):
 
 class PersonInNeed(InventiveCustomer):
     """Learns like the professional, from its own attempts only."""
-    name = "customer_in_need_v0.5"
+    name = "customer_in_need_v0.6"
+    recruited = 0.0         # chance that a ring comes along
 
     def propose(self, rng):
         plan = super().propose(rng)
@@ -39,15 +43,18 @@ class PersonInNeed(InventiveCustomer):
         else:
             plan["manipulations"] = [m for m in plan["manipulations"] if m["type"] in OWN_LIES] or [
                 {"type": rng.choice([t for t in self.types if t in OWN_LIES]), "intensity": round(rng.uniform(.1, 1), 2)}]
+            if "vehicle_ring" in self.types and rng.random() < self.recruited:
+                # The ring brings the vehicle; the customer only has to sign.
+                plan["manipulations"] = plan["manipulations"][:1] + [{"type": "vehicle_ring", "intensity": round(rng.uniform(.1, 1), 2)}]
             plan["tactics"].pop("avoid_ring", None)
         if len(plan["manipulations"]) > most:
             keep = {m["type"] for m in rng.sample(plan["manipulations"], most)}
             plan["manipulations"] = [m for m in plan["manipulations"] if m["type"] in keep]
-        return plan
+        return self._possible(plan, rng)
 
 
 class MotivatedCustomer(InventiveCustomer):
-    name = "customer_motivated_v0.5"
+    name = "customer_motivated_v0.6"
 
     def __init__(self, cfg):
         super().__init__(cfg)
@@ -55,6 +62,7 @@ class MotivatedCustomer(InventiveCustomer):
         self.motive = cfg["motive"]
         self.now = 0.0          # pressure at the moment
         self.refused = 0        # refusals in a row in the present campaign
+        self.lately, self.usually = None, None      # share of the professional's attempts that win, short and long memory
         self.who = None         # who runs the present campaign: professional or in_need
 
     def bind(self, env):
@@ -69,6 +77,7 @@ class MotivatedCustomer(InventiveCustomer):
         """Called before every turn. Returns by how much fraud is more common than in normal times."""
         self.now = pressure(economy, self.motive)
         self.fail_cost = self.need.fail_cost = self.cfg["attempt_cost"] * (1 - self.motive["less_deterred"] * self.now)
+        self.need.recruited = self.motive["recruited"] * self.now
         return 1 + self.motive["more_fraud"] * self.now
 
     def propose(self, rng):
@@ -77,6 +86,9 @@ class MotivatedCustomer(InventiveCustomer):
             self.who = "in_need" if share and rng.random() < share else "professional"
         # Nothing left to lose: from calm (0) to desperate (1) as refusals pile up, only under pressure.
         self.desperate = self.need.desperate = self.now * min(1.0, self.refused / self.motive["refusals_to_despair"])
+        if self.who == "professional" and self.usually:
+            # Its schemes are wearing out: time to invent.
+            self.desperate = max(self.desperate, self.motive["restless"] * min(1.0, max(0.0, 1 - self.lately / self.usually) * 2))
         plan = self.need.propose(rng) if self.who == "in_need" else super().propose(rng)
         return dict(plan, who=self.who, refused=self.refused)
 
@@ -88,6 +100,9 @@ class MotivatedCustomer(InventiveCustomer):
     def learn(self, plan, approved, gain, reasons):
         agent = self.need if plan["who"] == "in_need" else super()
         agent.learn(plan, approved, gain, reasons)
+        if plan["who"] == "professional":
+            self.lately = float(approved) if self.lately is None else self.lately + .03 * (approved - self.lately)
+            self.usually = self.lately if self.usually is None else self.usually + .003 * (approved - self.usually)
         if plan["who"] == "in_need":
             self.points = self.need.points
         self.refused += 1
@@ -98,7 +113,7 @@ class MotivatedCustomer(InventiveCustomer):
         self.who, self.refused = None, 0
 
     def dump(self):
-        return dict(super().dump(), need=self.need.dump(), who=self.who, refused=self.refused)
+        return dict(super().dump(), need=self.need.dump(), who=self.who, refused=self.refused, lately=self.lately, usually=self.usually)
 
     def restore(self, s):
         self.need.restore(s["need"])

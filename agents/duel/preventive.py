@@ -44,7 +44,8 @@ class TreeModel(Logistic):
         self.n += 1
         if self.n % self.cfg["trees_every"] == 0:
             rows, ys, ws = zip(*self.past)
-            self.forest = trees.fit(rows, ys, ws, [self.odds(r) for r in rows], self.n, trees=self.cfg["trees"], depth=self.cfg["trees_depth"])
+            self.forest = trees.fit(rows, ys, ws, [self.odds(r) for r in rows], self.n, trees=self.cfg["trees"], depth=self.cfg["trees_depth"],
+                                    cuts=self.cfg["trees_cuts"], sample=self.cfg["trees_sample"], rate=self.cfg["trees_rate"])
 
     def dump(self):
         return dict(super().dump(), forest=self.forest, n=self.n, past=list(self.past))

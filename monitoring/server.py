@@ -96,10 +96,10 @@ class Store:
         # ความก้าวหน้าคำนวณจากทุกเคส จึงทำใหม่ไม่เกินนาทีละครั้ง
         at_seq, now = (self.epoch, self.seq), time.time()
         if at_seq[0] != (self.prog[0] or (0,))[0] or (at_seq != self.prog[0] and now - self.prog[1] > 60):
-            self.prog = at_seq, now, self.reader.progress() if isinstance(self.reader, DbReader) else None
+            self.prog = at_seq, now, {"progress": self.reader.progress(), "rings": self.reader.rings()} if isinstance(self.reader, DbReader) else {}
         v += f"|{self.prog[0]}"
         if v != self.side_v:
-            side = {**{k: files[k][0](p) for k, p in at.items()}, "progress": self.prog[2],
+            side = {**{k: files[k][0](p) for k, p in at.items()}, **(self.prog[2] or {}),
                     "history": read_history(self.args.reports, self.cfg.get("history_notes"), at.get("points"))}
             with self.lock:
                 self.side, self.side_v = side, v

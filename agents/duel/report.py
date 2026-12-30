@@ -8,14 +8,16 @@ NAMES = {"income_inflation": "แจ้งรายได้เกินจร�
          "double_pledge": "ยื่น 2 สาขาพร้อมกัน", "ownership_fraud": "ไม่ใช่เจ้าของ/ติดภาระ", "identity_misuse": "ใช้ตัวตนผู้อื่น",
          "nominee_borrower": "กู้แทนผู้อื่น", "debt_concealment": "ปิดบังหนี้เดิม",
          "loan_stacking": "กู้ซ้อนหลายสาขา", "appraiser_collusion": "ผู้ประเมินร่วมมือ", "employer_collusion": "นายจ้างร่วมมือ",
-         "staged_income": "สร้างประวัติรายได้", "strategic_default": "จ่ายไม่กี่งวดแล้วทิ้งหนี้"}
+         "staged_income": "สร้างประวัติรายได้", "strategic_default": "จ่ายไม่กี่งวดแล้วทิ้งหนี้",
+         "vehicle_ring": "ขบวนการให้ยืมรถมาจำนำ"}
 WAYS = {"policy": "เลือกจากที่เรียนรู้", "repeat": "ใช้แผนเดิมที่เคยผ่าน", "mutate": "ดัดแปลงแผนที่เคยผ่าน", "cross": "ผสมสองแผน", "invent": "คิดแผนใหม่"}
-CUST = {"random": "สุ่ม ไม่เรียนรู้", "learning": "รุ่น 1", "inventive": "รุ่น 3 คิดแผนใหม่ มีรางวัล", "motivated": "รุ่น 5 มีแรงกดดันเศรษฐกิจ"}
-OFF = {"fixed_rules": "กฎคงที่", "learning": "รุ่น 1 คะแนนเสี่ยง", "rule_maker": "รุ่น 2 สร้างกฎเอง", "rewarded": "รุ่น 3 มีรางวัล", "preventive": "รุ่น 4 ป้องกันเชิงรุก", "prudent": "รุ่น 5 กันหนี้เสียด้วย"}
+CUST = {"random": "สุ่ม ไม่เรียนรู้", "learning": "รุ่น 1", "inventive": "รุ่น 3 คิดแผนใหม่ มีรางวัล", "motivated": "รุ่น 6 มิจฉาชีพและคนเดือดร้อน"}
+OFF = {"fixed_rules": "กฎคงที่", "learning": "รุ่น 1 คะแนนเสี่ยง", "rule_maker": "รุ่น 2 สร้างกฎเอง", "rewarded": "รุ่น 3 มีรางวัล", "preventive": "รุ่น 4 ป้องกันเชิงรุก", "prudent": "รุ่น 5 กันหนี้เสียด้วย", "adaptive": "รุ่น 6 ปรับตัวตาม KPI"}
+KPI = {"fraud_slipped": "ทุจริตที่ผ่านอนุมัติ", "good_turned_away": "คนสุจริตที่เข้าเกณฑ์แต่ถูกปฏิเสธ", "bad_debt_early": "สินเชื่อที่เป็นหนี้เสียใน 6 เดือน"}
 WHO = {"professional": "มิจฉาชีพ", "in_need": "คนทั่วไปที่เดือดร้อน"}
 PHASES = {"normal": "ปกติ", "current": "ปัจจุบัน (ของแพง)", "recession": "ถดถอย", "recovery": "ฟื้นตัว"}
 SITUATIONS = {"normal": "เศรษฐกิจปกติ", "recession": "เศรษฐกิจถดถอย", "recession_no_motive": "ถดถอย แต่ลูกค้าไม่มีแรงกดดัน",
-              "start_fresh": "เริ่มเรียนรู้ใหม่", "carry_on": "เรียนรู้ต่อจากรุ่น 4"}
+              "start_fresh": "เริ่มเรียนรู้ใหม่", "carry_on": "เรียนรู้ต่อจากรุ่นก่อน"}
 
 PAGE = """<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ผลการแข่งขัน ลูกค้าทุจริตกับเจ้าหน้าที่สินเชื่อ</title><style>
@@ -92,7 +94,7 @@ def exam_chart(lines):
     return "".join(o) + "</svg>"
 
 
-def loans_part(rows, before):
+def loans_part(rows, before, env):
     """Loans granted in each phase of the economy, and what became of them."""
     groups = []
     for r in rows:
@@ -123,13 +125,14 @@ def loans_part(rows, before):
     if before and before["cases"]:
         b.append(f'<h2>ทำต่อจากการรันก่อน: รวม {before["cases"] + rows[-1]["total_cases"]:,} ใบสมัคร</h2><div class=wide><table><tr><th>การรัน</th><th>ใบสมัคร</th><th>ตัวจำลอง</th></tr>')
         b += [f'<tr><td>{html.escape(x["run"])}</td><td>{x["cases"]:,}</td><td>{html.escape(x["environment"])}</td></tr>' for x in before["runs"]]
-        b.append(f'<tr><td>การรันนี้</td><td>{rows[-1]["total_cases"]:,}</td><td>โลกที่มีเศรษฐกิจและการผ่อน</td></tr></table></div>'
+        b.append(f'<tr><td>การรันนี้</td><td>{rows[-1]["total_cases"]:,}</td><td>{html.escape(env)}</td></tr></table></div>'
                  '<p class="dim">ความรู้ของทั้งสองฝ่ายต่อเนื่องกัน แต่อัตราของการรันที่ใช้ตัวจำลองต่างกันเทียบกันตรง ๆ ไม่ได้</p>')
     return b
 
 
 CHECKS = {"identity_check": "ตรวจตัวตน", "registry_lookup": "ตรวจทะเบียน", "second_appraisal": "ประเมินซ้ำ", "field_visit": "ลงพื้นที่",
-          "employer_callback": "โทรถามนายจ้าง", "income_crosscheck": "ตรวจรายได้ไขว้", "credit_bureau": "เครดิตบูโร", "internal_duplicate_search": "ค้นใบซ้ำ"}
+          "employer_callback": "โทรถามนายจ้าง", "income_crosscheck": "ตรวจรายได้ไขว้", "credit_bureau": "เครดิตบูโร", "internal_duplicate_search": "ค้นใบซ้ำ",
+          "previous_owner_check": "ถามเจ้าของเดิม"}
 HOW = {"not_run": "ไม่ได้ตรวจ", "missed": "ตรวจแล้วไม่พบ", "inconclusive": "สรุปไม่ได้", "caught": "พบ"}
 
 
@@ -175,6 +178,30 @@ def falsified_part(found, world):
     return b
 
 
+def kpi_part(rows, targets):
+    """Every month of the run (a few windows together) against the officer's targets."""
+    from .engine import kpi
+    n = targets["windows"]
+    months = [(rows[i + n - 1], kpi(rows[i:i + n], targets)) for i in range(0, len(rows) - n + 1, n)] if "kpi" in rows[-1] else []
+    if not months:
+        return []
+    met = lambda m: all(x["value"] <= x["target"] for x in m)
+    later = months[len(months) // 2:]
+    b = [f'<h2>KPI ของเจ้าหน้าที่: ครึ่งหลังผ่านครบทุกข้อ {sum(met(m) for _, m in later)} จาก {len(later)} เดือน</h2>'
+         '<p class="dim">หนึ่งเดือนคือราว 3,000 ใบสมัคร ตัวเลขนี้ใช้เฉลยเพื่อรายงาน เจ้าหน้าที่ประเมินตัวเองได้จากผลตรวจย้อนหลังเท่านั้น · เป้าเป็นค่าที่ตั้งขึ้นเอง ปรับได้</p>'
+         "<div class=wide><table><tr><th>ตัวชี้วัด</th><th>เป้า</th><th>เฉลี่ยครึ่งแรก</th><th>เฉลี่ยครึ่งหลัง</th><th>เดือนที่ผ่านในครึ่งหลัง</th></tr>"]
+    first = months[:len(months) // 2] or months
+    for i, x in enumerate(months[0][1]):
+        avg = lambda g: sum(m[i]["value"] for _, m in g) / len(g)
+        b.append(f'<tr><td>{KPI[x["name"]]}</td><td>ไม่เกิน {x["target"]:.0%}</td><td>{avg(first):.1%}</td><td>{avg(later):.1%}</td><td>{sum(m[i]["value"] <= x["target"] for _, m in later)} จาก {len(later)}</td></tr>')
+    b.append("</table></div>")
+    return b
+
+
+def officer(row):
+    return OFF[row["officer"]] + (" (แบบไม่ปรับตัว)" if row.get("scenario") == "never_adapts" else "")
+
+
 def situations_part(path):
     if not os.path.exists(path):
         return []
@@ -183,7 +210,7 @@ def situations_part(path):
     main = [r for r in table if r["scenario"] in ("normal", "recession", "recession_no_motive")]
     b = []
     if main:
-        b.append(f'<h2>เศรษฐกิจเปลี่ยนผลอย่างไร</h2><p class="dim">ลูกค้าและเจ้าหน้าที่รุ่น 5 ทั้งคู่ · เฉลี่ย {main[0]["seeds"]} ชุดสุ่ม ชุดละ {main[0]["cases_each"]:,} ใบสมัคร วัดครึ่งหลัง · วงเล็บคือช่วงต่ำสุด–สูงสุด</p>'
+        b.append(f'<h2>เศรษฐกิจเปลี่ยนผลอย่างไร</h2><p class="dim">ลูกค้าและเจ้าหน้าที่รุ่นล่าสุดทั้งคู่ · เฉลี่ย {main[0]["seeds"]} ชุดสุ่ม ชุดละ {main[0]["cases_each"]:,} ใบสมัคร วัดครึ่งหลัง · วงเล็บคือช่วงต่ำสุด–สูงสุด</p>'
                  "<div class=wide><table><tr><th>สถานการณ์</th><th>ใบสมัครที่ทุจริต</th><th>ทุจริตผ่าน</th><th>หนี้เสีย</th><th>คนสุจริตที่เป็นหนี้เสีย</th><th>เงินที่ได้เกินสิทธิ์ต่อครั้งที่ยื่น (บาท)</th></tr>")
         for r in main:
             b.append(f'<tr><td>{SITUATIONS[r["scenario"]]}</td><td>{r["fraud_share"]:.0%}</td>'
@@ -233,8 +260,10 @@ def write_report(state):
         f'<h2>ผลสอบของเจ้าหน้าที่: เริ่มที่ {sat[0]["exam_fraud_blocked_rate"]:.0%} ล่าสุด {sat[-1]["exam_fraud_blocked_rate"]:.0%}</h2>'
         f'<p class="dim">ข้อสอบชุดเดิมทุกครั้ง {sat[0]["exam_fraud"]:,} ใบทุจริตจากลูกค้าที่ฝึกในการรันอื่น และคนสุจริตที่คุณสมบัติครบ {sat[0]["exam_honest_eligible"]:,} คน เจ้าหน้าที่ไม่ได้เรียนจากข้อสอบ ทุกครั้งวัดที่ความเข้มเท่ากัน คือสงสัยคนสุจริตผิด 8%</p>'
         + exam_chart([([(r["total_cases"], r["exam_fraud_blocked_rate"]) for r in sat], 1, "")]) + '<p class="dim">แกนตั้ง: ใบทุจริตที่กันได้ · แกนนอน: จำนวนใบสมัครสะสมในการรัน</p>')
+    if "kpi" in saved["config"]["officer"]:
+        b += kpi_part(rows, saved["config"]["officer"]["kpi"])
     if any(r.get("loans") for r in rows):
-        b += loans_part(rows, saved["duel"].get("before"))
+        b += loans_part(rows, saved["duel"].get("before"), env)
     debt = [r for r in rows if "exam_bad_payers_found_rate" in r]
     if len(debt) > 1:
         b.append(f'<h2>ผลสอบเรื่องหนี้เสีย: เริ่มที่ {debt[0]["exam_bad_payers_found_rate"]:.0%} ล่าสุด {debt[-1]["exam_bad_payers_found_rate"]:.0%}</h2>'
@@ -277,20 +306,20 @@ def write_report(state):
         b.append(f'<h2>เทียบเจ้าหน้าที่แต่ละรุ่น</h2><p class="dim">เฉลี่ย {table[0]["seeds"]} ชุดสุ่ม ชุดละ {table[0]["cases_each"]:,} ใบสมัคร (คนละชุดกับกราฟด้านบน) วัดเฉพาะครึ่งหลัง · วงเล็บคือช่วงต่ำสุด–สูงสุด · ตัวจำลอง: {html.escape(table[0]["environment"])}</p>'
                  "<div class=wide><table><tr><th>ลูกค้า</th><th>เจ้าหน้าที่</th><th>ทุจริตผ่านอนุมัติ</th><th>สุจริตถูกสงสัยผิด</th><th>เงินที่ได้เกินสิทธิ์ต่อครั้งที่ยื่น (บาท)</th><th>ค่าตรวจต่อใบสมัคร (บาท)</th></tr>")
         for r in table:
-            b.append(f'<tr><td>{CUST[r["customer"]]}</td><td>{OFF[r["officer"]]}</td><td>{r["customer_win_rate"]:.1%} ({r["customer_win_rate_min"]:.1%}–{r["customer_win_rate_max"]:.1%})</td>'
+            b.append(f'<tr><td>{CUST[r["customer"]]}</td><td>{officer(r)}</td><td>{r["customer_win_rate"]:.1%} ({r["customer_win_rate_min"]:.1%}–{r["customer_win_rate_max"]:.1%})</td>'
                      f'<td>{r["false_alarm_rate"]:.1%}</td><td>{r["illicit_thb_per_attempt"]:,.0f}</td><td>{r["check_cost_thb_per_case"]:,.0f}</td></tr>')
         b.append("</table></div>")
         if "default_rate" in table[0]:
-            b.append("<div class=wide><table><tr><th>เจ้าหน้าที่</th><th>สินเชื่อที่เป็นหนี้เสีย</th><th>คนสุจริตที่เป็นหนี้เสีย</th><th>เงินที่สูญต่อเงินปล่อยกู้</th><th>กำไรต่อใบสมัคร (บาท)</th><th>กันคนที่จะเป็นหนี้เสีย</th><th>ปฏิเสธคนที่จะจ่ายครบ</th></tr>")
+            b.append("<div class=wide><table><tr><th>เจ้าหน้าที่</th><th>สินเชื่อที่เป็นหนี้เสีย</th><th>คนสุจริตที่เป็นหนี้เสีย</th><th>เงินที่สูญต่อเงินปล่อยกู้</th><th>กำไรต่อใบสมัคร (บาท)</th><th>กันคนที่จะเป็นหนี้เสีย</th><th>ปฏิเสธคนที่จะจ่ายครบ</th><th>เดือนที่ผ่าน KPI ครบ</th></tr>")
             for r in table:
-                b.append(f'<tr><td>{OFF[r["officer"]]}</td><td>{r["default_rate"]:.1%} ({r["default_rate_min"]:.1%}–{r["default_rate_max"]:.1%})</td><td>{r["default_rate_honest"]:.1%}</td><td>{r["credit_loss_rate"]:.1%}</td>'
-                         f'<td>{r["profit_thb_per_case"]:,.0f}</td><td>{r["bad_payers_refused_rate"]:.1%}</td><td>{r["good_payers_refused_rate"]:.1%}</td></tr>')
+                b.append(f'<tr><td>{officer(r)}</td><td>{r["default_rate"]:.1%} ({r["default_rate_min"]:.1%}–{r["default_rate_max"]:.1%})</td><td>{r["default_rate_honest"]:.1%}</td><td>{r["credit_loss_rate"]:.1%}</td>'
+                         f'<td>{r["profit_thb_per_case"]:,.0f}</td><td>{r["bad_payers_refused_rate"]:.1%}</td><td>{r["good_payers_refused_rate"]:.1%}</td><td>{format(r["kpi_all_met_rate"], ".0%") if "kpi_all_met_rate" in r else "–"}</td></tr>')
             b.append("</table></div>")
         lines = []
         for r in table[-2:]:
             exams = [x["exam"] for x in r.get("runs", []) if x["exam"]]
             if exams and len(exams[0]) > 1:
-                lines.append(([(e[0]["cases"], sum(q["exam_fraud_blocked_rate"] for q in e) / len(e)) for e in zip(*exams)], 2 - len(lines), OFF[r["officer"]]))
+                lines.append(([(e[0]["cases"], sum(q["exam_fraud_blocked_rate"] for q in e) / len(e)) for e in zip(*exams)], 2 - len(lines), officer(r)))
         if lines:
             b.append(f'<h2>พัฒนาการเฉลี่ยของ {table[0]["seeds"]} ชุดสุ่ม</h2><p class="dim">ใบทุจริตที่กันได้ในข้อสอบชุดเดิม ที่ความเข้มเท่ากัน · แกนนอน: จำนวนใบสมัครสะสม</p>' + exam_chart(lines))
     b.append('<h2>ตัวเลขตามช่วง</h2><div class=wide><table><tr><th>ใบสมัครสะสม</th><th>ทุจริตผ่าน</th><th>สุจริตถูกสงสัยผิด</th></tr>')

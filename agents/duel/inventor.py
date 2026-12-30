@@ -11,7 +11,7 @@ A plan that gets through earns extra the first times its combination is used, so
 the customer keeps looking for ways the officer has not met.
 """
 from .customer import LEVELS, LearningCustomer, softmax
-from .env import COLLATERAL, FRAUD_TYPES
+from .env import COLLATERAL, FRAUD_TYPES, VEHICLES
 
 WAYS = ["policy", "repeat", "mutate", "cross", "invent"]
 
@@ -60,6 +60,13 @@ class InventiveCustomer(LearningCustomer):
             way = rng.choice([w for w in ways if w in ("mutate", "cross", "invent")])
         plan = getattr(self, "_" + way)(rng, have)
         plan["way"] = way
+        return self._possible(plan, rng)
+
+    @staticmethod
+    def _possible(plan, rng):
+        """A ring that lends vehicles has no land to lend."""
+        if plan["collateral_type"] not in VEHICLES and any(m["type"] == "vehicle_ring" for m in plan["manipulations"]):
+            plan["collateral_type"] = rng.choice(VEHICLES)
         return plan
 
     def _pick(self, rng, have):

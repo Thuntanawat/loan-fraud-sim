@@ -14,6 +14,7 @@ ITEMS = {
     "income_statement": "รายได้ที่แจ้ง", "occupation_statement": "อาชีพที่แจ้ง", "ownership_statement": "ความเป็นเจ้าของที่แจ้ง",
     "lien_statement": "ภาระผูกพันที่แจ้ง", "debt_statement": "หนี้ที่แจ้ง", "condition_statement": "สภาพหลักประกันที่แจ้ง",
     "other_applications": "ใบสมัครที่สาขาอื่น", "borrower_role": "ผู้กู้ตัวจริง", "repayment_intent": "ความตั้งใจผ่อน",
+    "vehicle_source": "ที่มาของรถที่แจ้ง",
 }
 DOCUMENT_ITEMS = ("salary_slip", "bank_statement", "income_certificate", "national_id_card", "vehicle_registration",
                   "title_deed", "appraisal_report", "employer_confirmation")
@@ -33,6 +34,8 @@ METHODS = {
     "same_collateral_reused": "ใช้หลักประกันชิ้นเดียวกันหลายสาขา",
     "parallel_loans": "กู้หลายสาขาพร้อมกันด้วยหลักประกันคนละชิ้น",
     "acting_for_other": "กู้แทนบุคคลอื่น",
+    "supplied_by_ring": "รถเป็นของคนอื่น ขบวนการจัดหามาให้ใช้จำนำ",
+    "sham_transfer": "เอกสารจริง แต่เป็นการโอนชื่อชั่วคราวเพื่อใช้กู้",
     "no_intent_to_repay": "ตั้งใจจ่ายไม่กี่งวดแล้วทิ้งหนี้",
 }
 DETECTION = {
@@ -53,6 +56,8 @@ FINDING = {
     ("field_visit", "ownership_statement"): ("collateral_seen", False),
     ("field_visit", "vehicle_registration"): ("collateral_seen", False),
     ("field_visit", "title_deed"): ("collateral_seen", False),
+    ("registry_lookup", "vehicle_source"): ("owner_matches", False),
+    ("field_visit", "vehicle_source"): ("vehicle_use_matches", False),
     ("field_visit", "borrower_role"): ("borrower_is_user", False),
 }
 
@@ -162,7 +167,14 @@ def describe_falsification(application, truth, verifications, cfg, documents_add
 
     # ---------- หลักประกัน ----------
     value, real = col["appraisal"]["appraised_value"], truth["true_collateral_value"]
-    if not truth["true_owner"]:
+    if "vehicle_ring" in types:
+        add("vehicle_source", "supplied_by_ring", "vehicle_ring", ["registry_lookup", "previous_owner_check", "field_visit"],
+            ["RECENT_TRANSFER", "TRANSFER_PENDING", "HOLDING_MISMATCH", "SHARED_CONTACT"])
+        if altered.get("vehicle_registration") == "owner_altered":
+            add("vehicle_registration", "owner_altered", "document_forgery", ["registry_lookup"], tamper)
+        elif truth["true_transfer_status"] == "registered" and "vehicle_registration" in docs:
+            add("vehicle_registration", "sham_transfer", "vehicle_ring", ["previous_owner_check"], ["RECENT_TRANSFER"])
+    elif not truth["true_owner"]:
         title = next((t for t in ("vehicle_registration", "title_deed") if t in docs), None)
         same_name = title and docs[title]["fields"]["owner_national_id"] == person["national_id"]
         checks_owner = ["registry_lookup", "field_visit"]

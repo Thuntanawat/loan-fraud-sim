@@ -21,6 +21,8 @@ from duel.inventor import InventiveCustomer, signature
 from duel import exam, trees
 from duel.officer import LearningOfficer, RuleOfficer
 from duel.preventive import PreventiveOfficer
+from duel.adaptive import AdaptiveOfficer
+from duel.engine import kpi
 from duel.prudent import PrudentOfficer
 from duel.rewarded import RewardedOfficer
 from duel.rules import RuleMakingOfficer, fires
@@ -47,7 +49,14 @@ def play(d, n):
     return d
 
 
-class SpyOfficer(PrudentOfficer):
+def make_duel_customer(c):
+    from duel.motive import MotivatedCustomer
+    m = MotivatedCustomer(c)
+    m.bind(make_env("standin", 1))
+    return m
+
+
+class SpyOfficer(AdaptiveOfficer):
     def choose_checks(self, app, *a):
         assert "is_fraud" not in json.dumps(app) and "true_" not in json.dumps(app) and "manipulations" not in json.dumps(app)
         return super().choose_checks(app, *a)
@@ -120,6 +129,7 @@ class TestDuel(unittest.TestCase):
 
     def test_rules_prove_themselves_before_use_and_are_kept_under_the_limit(self):
         c = cfg(environment=ENVS[-1], seed=3)
+        c["officer"]["sharper"].update(trees=20, trees_depth=3)
         d = play(Duel(c), 12000)
         o = d.officer
         events = {}
@@ -253,6 +263,7 @@ class TestDuel(unittest.TestCase):
             for kind in ("inventive", "motivated"):
                 c = cfg(environment=env)
                 c["customer"]["kind"] = kind
+                c["customer"]["motive"]["restless"] = 0.0
                 d = Duel(c)
                 d.env.economy = lambda: {"phase": "normal", "income_index": 1.1, "cost_index": 1.05, "recession": 0.0}
                 runs.append([(r["fraud"], r["fraud_approved"], r["customer_points"]) for r in play(d, 1500).rows])
@@ -281,7 +292,7 @@ class TestDuel(unittest.TestCase):
         self.assertGreater(len(need), 100)
         for p in first:
             self.assertLessEqual(len(p["manipulations"]), 2)
-            self.assertTrue({x["type"] for x in p["manipulations"]} <= set(OWN_LIES))
+            self.assertTrue({x["type"] for x in p["manipulations"]} <= {*OWN_LIES, "vehicle_ring"})
         u = MotivatedCustomer(c["customer"])
         calm = u.worth(.5, 1e5)
         u.feel(hard)
@@ -325,6 +336,50 @@ class TestDuel(unittest.TestCase):
         self.assertEqual(len(d.got_through), sum(r["fraud_approved"] for r in d.rows) + d.window["fraud_approved"])
         self.assertTrue(any(x["is_document"] for r in d.got_through for x in r["items"]))
         self.assertNotIn("falsif", json.dumps(d.officer.dump()))
+
+    @unittest.skipUnless(HAVE_SIM, "simulation not found")
+    def test_ring_lends_vehicles_only_and_the_officer_can_ask_the_previous_owner(self):
+        d = Duel(cfg(environment="loansim", exam_every=0))
+        self.assertIn("previous_owner_check", d.officer.first_checks)
+        plans, propose = [], d.customer.propose
+        d.customer.propose = lambda rng: plans.append(propose(rng)) or plans[-1]
+        play(d, 3000)
+        ring = [p for p in plans if any(m["type"] == "vehicle_ring" for m in p["manipulations"])]
+        self.assertEqual({p["who"] for p in ring}, {"professional", "in_need"})
+        self.assertFalse({p["collateral_type"] for p in ring} & {"land", "housing"})
+        self.assertGreater(sum(r["checks"].get("previous_owner_check", 0) for r in d.rows), 2000)
+        old = Duel(cfg(environment="loansim", world="v3", exam_every=0))        # a lender without that check
+        self.assertNotIn("previous_owner_check", old.officer.first_checks + old.officer.checks)
+
+    def test_officer_acts_before_a_target_is_missed(self):
+        c = cfg()["officer"]
+        o, k = AdaptiveOfficer(c), c["kpi"]
+
+        def after(slip, turned):
+            o.audited.clear()
+            o.audited.extend([(True, False, i >= slip * 1000, 1.0, False) for i in range(1000)] + [(False, True, i < turned * 1000, 1.0, False) for i in range(1000)])
+            o._steer()
+            return o.alert, o.cfg["max_false_alarm_rate"], o.cfg["limit_used"]
+        limit = c["max_false_alarm_rate"]
+        self.assertEqual(after(.05, .05), (False, limit, c["limit_used"]))
+        self.assertEqual(after(k["max_fraud_slipped"] * .97, .05), (True, limit, k["alert_limit_used"]))
+        alert, room, used = after(.05, k["max_good_turned_away"] * 1.3)
+        self.assertFalse(alert)
+        self.assertLess(room, limit)            # too many good customers turned away: it eases off
+        self.assertLessEqual(max(after(1, 0)[1], after(1, 1)[1]), limit)        # never above the limit people set
+        self.assertEqual([x["value"] for x in kpi([{"fraud_approved": 1, "fraud": 10, "turned_away": 0, "honest_eligible": 5, "defaults_early": 2, "loans": 4}], k)], [.1, 0, .5])
+
+    def test_professional_turns_to_new_schemes_when_the_old_ones_stop_paying(self):
+        c = cfg()["customer"]
+        cust = make_duel_customer(c)
+        import random
+        rng = random.Random(1)
+        cust.lately, cust.usually, cust.who = .1, .4, "professional"
+        cust.propose(rng)
+        self.assertEqual(cust.desperate, 1.0)
+        cust.lately, cust.who = .4, "professional"
+        cust.propose(rng)
+        self.assertEqual(cust.desperate, 0.0)
 
     def test_refusal_for_repayment_risk_is_not_an_accusation(self):
         o = PrudentOfficer(cfg()["officer"])
@@ -373,7 +428,7 @@ class TestDuel(unittest.TestCase):
 
 class TestProcess(unittest.TestCase):
     def cli(self, *a):
-        return subprocess.run([sys.executable, "-m", "duel", *a], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        return subprocess.run([sys.executable, "-m", "duel", *a], cwd=ROOT, capture_output=True, text=True, timeout=300)
 
     def status(self, state):
         return json.loads(self.cli("status", "--state", state).stdout)

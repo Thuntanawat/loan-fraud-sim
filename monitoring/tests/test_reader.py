@@ -113,6 +113,25 @@ class T(unittest.TestCase):
         exact = {**t, "true_altered_documents": [{"document_id": "D", "doc_type": "title_deed", "method": "lien_hidden"}]}
         self.assertEqual([x[:2] for x in f([inc(15000), {**own("A"), "document_id": "D"}], ["income_inflation", "document_forgery"], exact)], [["title_deed", "lien_hidden"]])
 
+    def test_rings_group_by_referrer_and_branch(self):
+        p = Path(tempfile.mkdtemp()) / "k.db"
+        con = sqlite3.connect(p)
+        con.executescript("""CREATE TABLE run (run_id, is_sample); INSERT INTO run VALUES ('r', 0);
+            CREATE TABLE truth_outcome (run_id, seq); INSERT INTO truth_outcome VALUES ('r', 1);
+            CREATE TABLE v_round (run_id, true_ring_id, referral_type, referrer_id, branch_id, sample_weight, result, collateral_outcome, credit_loss_thb);
+            INSERT INTO v_round VALUES ('r', 'A', 'dealer', 'R1', 'B1', 1, 'fraud_approved', 'missing', 50), ('r', 'A', 'dealer', 'R1', 'B1', 4, 'fraud_blocked', NULL, NULL),
+                                       ('r', NULL, 'dealer', 'R1', 'B2', 3, 'honest_approved', NULL, NULL);""")
+        con.commit()
+        got = DbReader(p, CFG).rings()
+        self.assertEqual(got["all"], {"n": 5, "k": 1, "lost": 1, "loss": 50})
+        self.assertEqual(got["rings"][0]["links"], [["dealer", "R1", "B1", 5, 1]])
+        self.assertEqual(got["referrers"], {"R1": 8})   # รวมลูกค้าสุจริตที่ผู้แนะนำคนเดียวกันส่งมา
+
+    def test_sham_transfer_is_a_genuine_document(self):
+        docs = [{"doc_type": "vehicle_registration", "fields": {"owner_national_id": "1"}, "holder_national_id": "1"}]
+        truth = {"true_owner": 0, "true_altered_documents": [], "true_transfer_status": "registered"}
+        self.assertEqual(false_documents(docs, truth, ["vehicle_ring"], [{"check_type": "previous_owner_check", "result": "fail"}]), [["vehicle_registration", "sham_transfer", 3, None]])
+
     def test_exams_average_over_seeds(self):
         p = self.d / "e.json"
         ex = lambda *v: {"exam": [{"cases": 1000 * i, "exam_fraud_blocked_rate": x} for i, x in enumerate(v, 1)]}

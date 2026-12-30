@@ -63,8 +63,12 @@ def simulate(app, truth, plan, economy, cfg, seed):
     defaulted = missed == c["default_after_missed"]
 
     recovered = seized = 0
-    if defaulted and truth["true_owner"] and not truth["true_lien"]:
-        gone = reason == "strategic" and vehicle and rng.random() < c["vehicle_hidden_rate"]
+    ring = "vehicle_ring" in plan
+    owned = truth["true_owner"]
+    if defaulted and ring and truth["true_transfer_status"] == "registered":
+        owned = rng.random() < c["ring_recovery_rate"]   # โอนชื่อแล้ว บริษัทบางครั้งยึดได้ก่อนเจ้าของจริงทวงคืน
+    if defaulted and owned and not truth["true_lien"]:
+        gone = reason == "strategic" and vehicle and not ring and rng.random() < c["vehicle_hidden_rate"]
         if not gone:
             sale = truth["true_collateral_value"] * (1 - c["sale_cost"]["vehicle" if vehicle else "property"])
             sale *= economy.collateral_factor(vehicle, t) / economy.collateral_factor(vehicle, first)
@@ -82,6 +86,11 @@ def simulate(app, truth, plan, economy, cfg, seed):
         "outstanding_thb": round(balance), "recovered_thb": recovered,
         "known_at": (start + len(statuses) * MONTH).isoformat(timespec="seconds"),
     }
+    if "true_transfer_status" in truth:   # v5: เกิดอะไรกับหลักประกันเมื่อผิดนัด
+        outcome = "sold" if seized else "claimed" if not owned or truth["true_lien"] else "missing"
+        if ring and not seized and rng.random() < c["ring_missing_share"]:
+            outcome = "missing"
+        performance["collateral_outcome"] = outcome if defaulted else None
     hidden = {
         "default_type": reason if defaulted else None,
         "credit_loss_thb": round(balance) - recovered if defaulted else 0,

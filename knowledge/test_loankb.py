@@ -63,7 +63,7 @@ def test_officer_connection_cannot_read_truth(db):
     officer = KnowledgeDB.open_officer(db.path)
     assert officer.query("SELECT COUNT(*) AS n FROM obs_application")[0]["n"] == 30
     officer.query("SELECT * FROM v_signal")
-    for name in [t for t in TABLES if t.startswith(("truth_", "kn_", "post_"))] + ["v_round", "kn_credit_result", "kn_falsification", "v_falsification", "kn_pattern", "kn_fraud_type_rate"]:
+    for name in [t for t in TABLES if t.startswith(("truth_", "kn_", "post_"))] + ["v_round", "kn_credit_result", "kn_falsification", "v_falsification", "kn_ring", "kn_pattern", "kn_fraud_type_rate"]:
         with pytest.raises(sqlite3.DatabaseError):
             officer.query(f"SELECT * FROM {name}")
     with pytest.raises(sqlite3.DatabaseError):
@@ -263,3 +263,32 @@ def test_stored_case_can_be_rebuilt_and_described(db):
     frauds = sum(c["truth"]["is_fraud"] for c in CASES)
     assert db.describe_missing("r", lambda case: []) == frauds
     assert db.describe_missing("r", lambda case: []) == 0
+
+
+def test_vehicle_ring_and_pending_transfer(db):
+    case = v3_case()
+    app, app_id = case["application"], case["application"]["application_id"]
+    app["referral"] = {"type": "dealer", "referrer_id": "REF-1"}
+    app["collateral"]["holding"] = {"months_held": 24, "acquired_from": "private"}
+    case["truth"].update(is_fraud=True, fraud_types=["vehicle_ring"], manipulations=[],
+                         true_ring_id="RING-1", true_transfer_status="pending")
+    case["repayment"]["collateral_outcome"] = "missing"
+    case["verifications"] = [{
+        "verification_id": "VER-1", "application_id": app_id, "check_type": "registry_lookup", "round": 1,
+        "completed_at": case["decisions"][0]["decided_at"], "result": "pass", "cost_thb": 1,
+        "findings": {"owner_matches": None, "last_transfer_days": 61, "lien_found": False}}]
+    db.record_round("r", **case)
+    row = next(flat_rows(db))
+    assert (row["x_ver_owner_matches"], row["x_ver_declared_holding_minus_registry_months"]) == ("pending", 22.0)
+    assert not any("ring" in k.split("_") or "transfer_status" in k for k in row if k.startswith("x_"))
+    ring = db.query("SELECT * FROM kn_ring")[0]
+    assert (ring["n_approved"], ring["n_vehicle_lost"], ring["n_referrers"]) == (1, 1, 1)
+    # a file from before 0.6 held these among the unknown fields
+    db.con.execute("UPDATE obs_application SET extra_json = json_set(extra_json, '$.referral', json(?), "
+                   "'$.\"collateral.holding\"', json(?)), "
+                   "referral_type = NULL, referrer_id = NULL, months_held = NULL, acquired_from = NULL",
+                   (json.dumps(app["referral"]), json.dumps(app["collateral"]["holding"])))
+    db.con.execute("UPDATE post_repayment SET extra_json = '{\"collateral_outcome\":\"missing\"}', collateral_outcome = NULL")
+    db.con.execute("PRAGMA user_version = 5")
+    with KnowledgeDB(db.path) as upgraded:
+        assert upgraded.record_round("r", **case) is False

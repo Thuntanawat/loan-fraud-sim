@@ -24,6 +24,7 @@ FRAUD_TYPES = [
     "ownership_fraud", "identity_misuse", "nominee_borrower", "debt_concealment",
 ]
 COLLATERAL = ["motorcycle", "car", "pickup", "truck_10w", "farm_vehicle", "land", "housing"]
+VEHICLES = COLLATERAL[:5]
 CHECKS = ["credit_bureau", "internal_duplicate_search", "registry_lookup", "identity_check",
           "employer_callback", "income_crosscheck", "second_appraisal", "field_visit"]
 

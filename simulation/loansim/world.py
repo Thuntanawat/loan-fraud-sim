@@ -6,7 +6,7 @@ from collections import OrderedDict
 from datetime import datetime, timedelta
 from itertools import accumulate, islice
 
-from .codes import CHANNELS, CHECK_TYPES, COLLATERAL_TYPES, TACTICS, VEHICLE_TYPES, fraud_types
+from .codes import CHANNELS, COLLATERAL_TYPES, TACTICS, VEHICLE_TYPES, fraud_types
 from .config import load_config
 from .economy import Economy
 from .finance import installment
@@ -27,6 +27,7 @@ class LoanSim:
         self._ring = [(self._hex("ph-", 8), self._hex("ad-", 8)) for _ in range(self.cfg["fraud"]["ring_contacts"])]
         self._v2 = self.cfg["world"].get("version", 1) >= 2
         self._economy = Economy(self.cfg) if "economy" in self.cfg else None
+        self._v5 = self.cfg["world"].get("version", 1) >= 5
         self._crooked = None            # นายจ้างและผู้ประเมินที่ร่วมมือ (เฉพาะ v2)
         if self._v2:
             w = self.cfg["world"]
@@ -34,6 +35,11 @@ class LoanSim:
             self._crooked = {
                 "employers": [[self._small_employer(), 0] for _ in range(self.cfg["fraud"]["colluding_employers"])],
                 "appraisers": {b: [self._rng.randint(1, w["appraisers_per_branch"]), 0] for b in w["branches"]}}
+
+        if self._v5:
+            size = self.cfg["world"]["referrers"]
+            self._referrer_cum = list(accumulate((i + 1) ** -self.cfg["world"]["referrer_size_skew"] for i in range(size)))
+            self._crooked["rings"] = [self._new_ring() for _ in range(self.cfg["fraud"]["vehicle_rings"])]
 
     # ---------- API สำหรับฝั่งลูกค้าและผู้คุมการทดลอง ----------
 
@@ -54,6 +60,8 @@ class LoanSim:
                 raise ValueError("intensity ต้องอยู่ระหว่าง 0 ถึง 1")
         if len({m["type"] for m in manipulations}) != len(manipulations):
             raise ValueError("fraud type ซ้ำกันในแผนเดียว")
+        if collateral_type in ("land", "housing") and any(m["type"] == "vehicle_ring" for m in manipulations):
+            raise ValueError("vehicle_ring ใช้ได้กับยานพาหนะเท่านั้น")
         if tactics:
             self._validate_tactics(tactics)
         return self._build(manipulations, source, strategy_id, collateral_type, branch_id, tactics)
@@ -91,7 +99,7 @@ class LoanSim:
 
     def verify(self, application_id, check_type, round_no=1):
         """ตรวจสอบ 1 อย่าง คืน verification record; ตรวจซ้ำได้ผลเดิม เว้นแต่ผลเดิม inconclusive"""
-        if check_type not in CHECK_TYPES:
+        if check_type not in self.cfg["checks"]:
             raise ValueError(f"ไม่รู้จัก check_type: {check_type}")
         rec = self._records[application_id]
         spec = self.cfg["checks"][check_type]
@@ -214,6 +222,71 @@ class LoanSim:
         name = f"APR-{branch_id}-{number}"
         return name, math.exp(random.Random(f"{self.seed}-{name}").gauss(0, self.cfg["world"]["appraiser_bias_sd"]))
 
+    # ---------- ที่มาของหลักประกันและขบวนการจัดหารถ (v5) ----------
+
+    def _referrer(self, small=False):
+        n = len(self._referrer_cum)
+        rank = self._rng.randrange(n // 10, n) if small else self._rng.choices(range(n), cum_weights=self._referrer_cum)[0]
+        kinds = ("dealer", "agent", "customer")
+        return {"type": kinds[rank % 3], "referrer_id": f"REF-{rank:03d}"}
+
+    def _new_ring(self):
+        """ผู้แนะนำของขบวนการเป็นผู้แนะนำรายเล็กที่มีลูกค้าสุจริตด้วย จึงใช้ชื่อตัดสินไม่ได้"""
+        return {"ring_id": self._hex("RING-", 6), "uses": 0, "referrer": self._referrer(small=True), "vehicles": [],
+                "contacts": [[self._hex("ph-", 8), self._hex("ad-", 8)] for _ in range(self.cfg["fraud"]["ring_handlers"])]}
+
+    def _use_ring(self):
+        entry = self._rng.choice(self._crooked["rings"])
+        entry["uses"] += 1
+        if entry["uses"] >= self.cfg["fraud"]["vehicle_ring_uses"]:
+            self._crooked["rings"][self._crooked["rings"].index(entry)] = self._new_ring()
+        return entry
+
+    def _seen_vehicle(self, ctype):
+        """รถมือสองที่เจ้าของเดิมเคยยื่นไว้โดยสุจริต แล้วขายให้ผู้กู้รายนี้"""
+        for old in islice(reversed(self._records.values()), self.cfg["world"]["returning_lookback"]):
+            if old["app"]["collateral"]["type"] == ctype and not old["truth"]["is_fraud"]:
+                return self._vehicle_card(old["app"]["collateral"], old["hidden"])
+        return None
+
+    @staticmethod
+    def _vehicle_card(col, hidden):
+        return {**{k: copy.deepcopy(col[k]) for k in ("collateral_id", "registration_no", "province", "type", "attributes")},
+                "base": hidden["base"], "quality": hidden["quality"]}
+
+    def _holding(self, ctype, attributes, year, ring, true_owner, bought_seen):
+        """คืน (สิ่งที่แจ้ง, สถานะโอน, จำนวนวันตั้งแต่โอนในทะเบียน)"""
+        rng, h = self._rng, self.cfg["world"]["holding"]
+        vehicle = ctype in VEHICLE_TYPES
+        oldest = max(1, (year - attributes["year"]) * 12) if vehicle else 480
+        if ring is not None:
+            source = rng.choices(("dealer", "private", "family"), h["ring_source"])[0]
+            months = rng.randint(4, 8) if rng.random() < h["ring_aged"] * ring else rng.randint(0, 3)
+            unfiled = h["ring_unfiled"] * (1 - ring)
+            status = rng.choices(("none", "pending", "registered"), (unfiled, h["ring_pending"], 1 - unfiled - h["ring_pending"]))[0]
+            if months > 3:
+                status = "registered"
+        else:
+            source = rng.choices(("new", "dealer", "private", "family"), h["vehicle_source" if vehicle else "property_source"])[0]
+            months = round(rng.lognormvariate(math.log(h["median_months"]["vehicle" if vehicle else "property"]), 1.0))
+            recent = vehicle and (bought_seen or rng.random() < h["recent_purchase_rate"])
+            if recent:
+                months, source = rng.randint(0, 3), source if source != "new" else "dealer"
+            elif source == "new" and vehicle:
+                months = oldest
+            status = "pending" if recent and months <= 1 and rng.random() < h["pending_rate"] else "registered"
+            if not true_owner:
+                status = "none"
+        months = min(months, oldest)
+        days = months * 30 + rng.randint(1, 29)
+        if status == "none":       # ทะเบียนยังเป็นชื่อเจ้าของจริงที่ถือมานาน
+            days = rng.randint(200, 200 + oldest * 30)
+        elif ring is None and rng.random() < h["late_registration_rate"]:   # ซื้อนานแล้วแต่เพิ่งไปโอน
+            days = round(days * rng.uniform(0.05, 0.6)) + 1
+        if ring is not None and rng.random() < h["ring_false_story"] * (1 - ring):
+            months = min(oldest, months + rng.randint(6, 36))
+        return {"months_held": months, "acquired_from": source}, status, days
+
     def _returning_customer(self):
         """ลูกค้าสุจริตรายเดิม บางส่วนยื่นหลักประกันชิ้นเดิมอีกครั้ง (v2)"""
         w = self.cfg["world"]
@@ -239,7 +312,9 @@ class LoanSim:
         branches = w["branches"]
         branch_id = branch_id or rng.choice(list(branches))
         rural = branches[branch_id]["rural"]
-        if ctype is None:
+        if ctype is None and "vehicle_ring" in plan:
+            ctype = rng.choices(VEHICLE_TYPES, [w["collateral"][t]["weight"] * (rural if t == "farm_vehicle" else 1) for t in VEHICLE_TYPES])[0]
+        elif ctype is None:
             weights = [w["collateral"][t]["weight"] * (rural if t == "farm_vehicle" else 1) for t in COLLATERAL_TYPES]
             ctype = rng.choices(COLLATERAL_TYPES, weights)[0]
         elif ctype not in COLLATERAL_TYPES:
@@ -277,6 +352,29 @@ class LoanSim:
         if "nominee_borrower" in plan and not tactics.get("avoid_ring") and rng.random() < plan["nominee_borrower"]:
             phone, address = rng.choice(self._ring)
 
+        ring = seen = None
+        alone = bool(tactics.get("avoid_ring"))
+        if self._v5:
+            referral = self._referrer() if rng.random() < w["referral_rate"] else {"type": "none", "referrer_id": None}
+            if "vehicle_ring" in plan and not (reuse and reuse["collateral"]):
+                ring, r = self._use_ring(), plan["vehicle_ring"]
+                if not alone:   # ยิ่งเตรียมมาดี ยิ่งใช้คนและรถชุดเดิมซ้ำ
+                    if rng.random() < f["ring_contact_use"][0] + f["ring_contact_use"][1] * r:
+                        phone, address = rng.choice(ring["contacts"])
+                    if rng.random() < f["ring_referrer_use"][0] + f["ring_referrer_use"][1] * r:
+                        referral = ring["referrer"]
+                    cars = [v for v in ring["vehicles"] if v["type"] == ctype]
+                    if cars and rng.random() < f["ring_vehicle_reuse"] * r:
+                        seen = copy.deepcopy(rng.choice(cars))
+            elif not plan and not reuse:
+                if self._records and rng.random() < w["family_contact_rate"]:   # คนในบ้านใช้เบอร์เดียวกัน
+                    back = rng.randrange(min(w["returning_lookback"], len(self._records)))
+                    kin = self._records[next(islice(reversed(self._records), back, None))]
+                    if not kin["truth"]["is_fraud"]:
+                        phone, address = kin["app"]["applicant"]["phone_hash"], kin["app"]["applicant"]["address_hash"]
+                if ctype in VEHICLE_TYPES and rng.random() < w["resold_vehicle_rate"]:
+                    seen = self._seen_vehicle(ctype)
+
         eco = home = None
         if self._economy:
             eco = self._economy.at(now)
@@ -307,6 +405,8 @@ class LoanSim:
         same = reuse["collateral"] if reuse else None
         if same:
             attributes, base, quality = same["attributes"], reuse["hidden"]["base"], reuse["hidden"]["quality"]
+        elif seen:
+            attributes, base, quality = seen["attributes"], seen["base"], seen["quality"]
         colluding = "appraiser_collusion" in plan
         inflate = 1 + (f["appraiser_collusion_max"] * plan["appraiser_collusion"] if colluding else 0)
         true_value = base * quality * (1 - f["hidden_damage_max"] * plan.get("condition_misrepresentation", 0))
@@ -320,6 +420,16 @@ class LoanSim:
             true_owner, true_lien = rng.choice([(False, False), (True, True), (False, True)])
         if same:
             true_owner, true_lien = reuse["truth"]["true_owner"], reuse["truth"]["true_lien"]
+        elif ring:
+            true_owner = False
+        if self._v5:
+            if same:
+                holding = same["holding"]
+                status, moved, ring_id = (reuse["hidden"][k] for k in ("transfer_status", "transfer_days", "ring_id"))
+            else:
+                holding, status, moved = self._holding(ctype, attributes, now.year, plan["vehicle_ring"] if ring else None,
+                                                       true_owner, bool(seen))
+                ring_id = ring["ring_id"] if ring else None
 
         # เงื่อนไขกู้ ระยะผ่อนสุ่มแบบเดียวกันทุกคน คนทุจริตขอวงเงินสูงกว่าเล็กน้อย (ค่าเดา)
         pol = self.cfg["policy"]
@@ -389,6 +499,12 @@ class LoanSim:
         if same:
             for key in ("collateral_id", "registration_no", "province"):
                 app["collateral"][key] = same[key]
+        elif seen:
+            for key in ("collateral_id", "registration_no", "province"):
+                app["collateral"][key] = seen[key]
+        if self._v5:
+            app["referral"] = dict(referral)
+            app["collateral"]["holding"] = dict(holding)
         forged = plan.get("document_forgery")
         hidden = {"plan": plan, "overdue": overdue, "other_id": self._syn_id(),
                   "forgery": forged}
@@ -396,6 +512,11 @@ class LoanSim:
             hidden.update(base=base, quality=quality, avoid_ring=bool(tactics.get("avoid_ring")))
             if same:
                 hidden["other_id"] = reuse["hidden"]["other_id"]
+        if self._v5:
+            hidden.update(transfer_status=status, transfer_days=moved, ring_id=ring_id)
+            if ring:
+                car = self._vehicle_card(app["collateral"], hidden)
+                ring["vehicles"] = [v for v in ring["vehicles"] if v["collateral_id"] != car["collateral_id"]][-4:] + [car]
         truth = {
             "application_id": app["application_id"], "case_id": self._hex("CASE-"), "is_fraud": bool(plan),
             "fraud_types": list(plan), "manipulations": copy.deepcopy(manipulations),
@@ -413,6 +534,8 @@ class LoanSim:
         elif eco:
             truth.update({k: reuse["truth"][k] for k in ("true_monthly_expenses", "true_household_aid",
                                                          "true_income_shock", "true_financial_pressure")})
+        if self._v5:
+            truth.update(true_ring_id=ring_id, true_transfer_status=status)
         # เอกสารที่หามาได้ขึ้นกับอาชีพจริง ถ้าไม่ปลอมเอกสารก็ไม่มีสลิปของอาชีพที่แต่งขึ้น
         missing = set()
         if declared_occupation != occupation and forged is None and "employer_collusion" not in plan:
@@ -504,6 +627,9 @@ class LoanSim:
     def _document(self, doc_type, app, truth, hidden, force=False):
         rng, person, forgery = self._rng, app["applicant"], hidden["forgery"]
         forged = forgery is not None and (force or rng.random() < 0.4 + 0.6 * forgery)
+        # ชื่อในเอกสารสิทธิ์ไม่ใช่ผู้กู้ทั้งที่ไม่มีการโอน (v5 แยกกรณีโอนชื่อไว้ก่อนหรือรอโอน)
+        status = hidden.get("transfer_status")
+        not_theirs = not truth["true_owner"] if status is None else status == "none"
         relevant = False   # เอกสารนี้ต้องแก้จึงจะตรงกับที่แจ้งหรือไม่
         fields, issuer, holder = {}, "หน่วยงานจำลอง", person["national_id"]
         method = None      # ประเภทการปลอม ใช้บันทึกในเฉลยเท่านั้น
@@ -515,10 +641,10 @@ class LoanSim:
             fields["monthly_income"] = round(real * rng.gauss(1, 0.08 if doc_type == "bank_statement" else 0.02))
             issuer = person["employer_name"] if doc_type == "salary_slip" else "ผู้ออกเอกสารจำลอง"
         elif doc_type in ("vehicle_registration", "title_deed"):
-            relevant = not truth["true_owner"]
+            relevant = not_theirs
             method = "owner_altered"
             fields = {"registration_no": app["collateral"]["registration_no"],
-                      "owner_national_id": hidden["other_id"] if relevant and not forged else person["national_id"]}
+                      "owner_national_id": hidden["other_id"] if (relevant and not forged) or status == "pending" else person["national_id"]}
         elif doc_type == "national_id_card":
             relevant = "identity_misuse" in hidden["plan"]
         if self.cfg["world"].get("forgery_names_documents"):
@@ -527,7 +653,7 @@ class LoanSim:
                 relevant, method = True, "lien_hidden"
             elif doc_type in INCOME_DOCS:
                 plan = hidden["plan"]
-                other_target = truth["true_lien"] or not truth["true_owner"] or "identity_misuse" in plan
+                other_target = truth["true_lien"] or not_theirs or "identity_misuse" in plan
                 method = "figures_altered" if "income_inflation" in plan and relevant else "content_fabricated"
                 if doc_type == "salary_slip" and relevant and "occupation_fabrication" in plan:
                     method = "issuer_did_not_issue"
@@ -610,8 +736,14 @@ class LoanSim:
         return ("fail" if bad else "pass"), findings
 
     def _check_registry_lookup(self, rec, spec, rng):
-        t = rec["truth"]
-        other_owner, lien = self._noisy(not t["true_owner"], spec, rng), self._noisy(t["true_lien"], spec, rng)
+        t, status = rec["truth"], rec["hidden"].get("transfer_status")
+        not_theirs = not t["true_owner"] if status is None else status == "none"
+        other_owner, lien = self._noisy(not_theirs, spec, rng), self._noisy(t["true_lien"], spec, rng)
+        if status:
+            pending = status == "pending"   # แจ้งโอนแล้วแต่ทะเบียนยังไม่อัปเดต ยังบอกไม่ได้ว่าใครเป็นเจ้าของ
+            return ("fail" if lien or (other_owner and not pending) else "pass"), {
+                "owner_matches": None if pending else not other_owner, "lien_found": lien,
+                "last_transfer_days": None if pending else rec["hidden"]["transfer_days"]}
         return ("fail" if other_owner or lien else "pass"), {"owner_matches": not other_owner, "lien_found": lien}
 
     def _check_identity_check(self, rec, spec, rng):
@@ -644,9 +776,25 @@ class LoanSim:
         return ("fail" if bad else "pass"), {"appraised_value": round(value)}
 
     def _check_field_visit(self, rec, spec, rng):
-        t = rec["truth"]
-        unseen = self._noisy(not t["true_owner"], spec, rng)
+        t, f = rec["truth"], self.cfg["fraud"]
+        ring = "vehicle_ring" in t["fraud_types"]
+        unseen = self._noisy(not t["true_owner"], {**spec, "sens": f["ring_visit_unseen"]} if ring else spec, rng)
+        extra = {}
+        if self._v5:
+            if ring:
+                odd = f["ring_visit_use_sens"]["alone" if rec["hidden"]["avoid_ring"] else "coached"]
+            else:
+                odd = f["use_mismatch"]["family" if rec["app"]["collateral"]["holding"]["acquired_from"] == "family" else "other"]
+            extra["vehicle_use_matches"] = not (rec["app"]["collateral"]["type"] in VEHICLE_TYPES and rng.random() < odd)
         if rec["hidden"].get("avoid_ring"):
             spec = {**spec, "sens": self.cfg["fraud"]["avoid_ring_visit_sens"]}
         other_user = self._noisy("nominee_borrower" in t["fraud_types"], spec, rng)
-        return ("fail" if unseen or other_user else "pass"), {"collateral_seen": not unseen, "borrower_is_user": not other_user}
+        return ("fail" if unseen or other_user else "pass"), {"collateral_seen": not unseen, "borrower_is_user": not other_user, **extra}
+
+    def _check_previous_owner_check(self, rec, spec, rng):
+        """ถามเจ้าของเดิมว่าขายหรือยกให้ผู้กู้จริงหรือไม่ ขบวนการที่เตรียมมาดีซักซ้อมเจ้าของเดิมไว้"""
+        ring = rec["hidden"]["plan"].get("vehicle_ring")
+        if ring is not None:
+            spec = {**spec, "sens": spec["sens"] - self.cfg["fraud"]["ring_coaching"] * ring}
+        bad = self._noisy(not rec["truth"]["true_owner"], spec, rng)
+        return ("fail" if bad else "pass"), {"sale_confirmed": not bad}

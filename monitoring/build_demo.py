@@ -28,7 +28,7 @@ def read_all(reader):
 def save(name, reader, rows, folder, start, source, label, history):
     side = {k: f(folder / n) for k, (f, n) in FILES.items() if (folder / n).exists()} if folder else {}
     if isinstance(reader, DbReader):
-        side["progress"] = reader.progress()
+        side.update(progress=reader.progress(), rings=reader.rings())
     (D / name).write_text(json.dumps({"start": start, "source": source, **label, "side": {**side, "history": history},
         "thresholds": cfg["thresholds"], "rounds": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 

@@ -12,6 +12,10 @@ FOLLOW_UP = {
     "DEBT_UNDISCLOSED": ("income_crosscheck",),
     "DUPLICATE_PERSON": ("identity_check", "internal_duplicate_search"),
     "SHARED_CONTACT": ("identity_check", "field_visit"),
+    "RECENT_TRANSFER": ("previous_owner_check",),
+    "TRANSFER_PENDING": ("previous_owner_check",),
+    "HOLDING_MISMATCH": ("previous_owner_check",),
+    "VEHICLE_USE_MISMATCH": ("previous_owner_check",),
 }
 
 

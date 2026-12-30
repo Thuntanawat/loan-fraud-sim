@@ -9,11 +9,12 @@ from datetime import datetime, timedelta, timezone
 
 from . import exam
 from .customer import LearningCustomer, strategy_id
-from .env import CHECKS, make_env
+from .env import make_env
 from .inventor import InventiveCustomer, signature
 from .motive import MotivatedCustomer
 from .officer import LearningOfficer
 from .preventive import PreventiveOfficer
+from .adaptive import AdaptiveOfficer
 from .prudent import CODE as UNABLE, PrudentOfficer
 from .rewarded import RewardedOfficer
 from .rules import MESSAGES, RuleMakingOfficer
@@ -27,7 +28,16 @@ def new_window():
             "false_alarm": 0,
             "fraud": 0, "fraud_approved": 0, "fraud_policy_reject": 0, "fraud_approved_gain": 0, "attempts": 0, "wins": 0, "win_attempts": 0,
             "customer_points": 0.0, "officer_points": 0.0, "officer_block_points": 0.0, "illicit_thb": 0, "check_cost_thb": 0,
-            "used": {}, "used_approved": {}, "strategies_won": {}, "pressure": 0.0, "turns": 0, "phases": {}, "by_who": {}, "loans": 0, "defaults": 0, "defaults_honest": 0, "loans_honest": 0, "defaults_strategic": 0, "defaults_hardship": 0, "credit_loss_thb": 0, "profit_thb": 0, "lent_thb": 0, "good_payers": 0, "good_payers_refused": 0, "bad_payers": 0, "bad_payers_refused": 0, "combinations": {}, "combinations_won": {}, "ways": {}, "rule_hits": {}, "falsified": {}, "false_reject_by_rule": 0, "reasons": {}, "checks": {}}
+            "used": {}, "used_approved": {}, "strategies_won": {}, "pressure": 0.0, "turns": 0, "phases": {}, "by_who": {}, "loans": 0, "defaults_early": 0, "turned_away": 0, "defaults": 0, "defaults_honest": 0, "loans_honest": 0, "defaults_strategic": 0, "defaults_hardship": 0, "credit_loss_thb": 0, "profit_thb": 0, "lent_thb": 0, "good_payers": 0, "good_payers_refused": 0, "bad_payers": 0, "bad_payers_refused": 0, "combinations": {}, "combinations_won": {}, "ways": {}, "rule_hits": {}, "falsified": {}, "false_reject_by_rule": 0, "reasons": {}, "checks": {}}
+
+
+def kpi(rows, targets):
+    """The officer's targets and what it really achieved over some windows. Uses the hidden truth: for people only."""
+    s = lambda k: sum(r[k] for r in rows)
+    return [{"name": name, "target": targets[limit], "direction": "max", "value": round(s(a) / max(1, s(b)), 4)} for name, limit, a, b in (
+        ("fraud_slipped", "max_fraud_slipped", "fraud_approved", "fraud"),
+        ("good_turned_away", "max_good_turned_away", "turned_away", "honest_eligible"),
+        ("bad_debt_early", "max_bad_debt", "defaults_early", "loans"))]
 
 
 def knowledge(path):
@@ -47,8 +57,9 @@ class Duel:
         self.env = env or make_env(cfg["environment"], cfg["seed"], cfg["world"])
         self.customer = customer or {"motivated": MotivatedCustomer, "inventive": InventiveCustomer, "basic": LearningCustomer}[cfg["customer"]["kind"]](cfg["customer"])
         self.customer.bind(self.env)
-        self.officer = officer or {"prudent": PrudentOfficer, "preventive": PreventiveOfficer, "rewarded": RewardedOfficer, "rules": RuleMakingOfficer, "score": LearningOfficer}[cfg["officer"]["kind"]](cfg["officer"])
+        self.officer = officer or {"adaptive": AdaptiveOfficer, "prudent": PrudentOfficer, "preventive": PreventiveOfficer, "rewarded": RewardedOfficer, "rules": RuleMakingOfficer, "score": LearningOfficer}[cfg["officer"]["kind"]](cfg["officer"])
         self.officer.costs = dict(self.env.costs)
+        self.officer.offer(self.env.costs)
         MESSAGES.update(getattr(self.env, "messages", {}))
         self.sink = sink
         self.turn = 0          # one honest applicant or one customer attempt
@@ -60,6 +71,7 @@ class Duel:
         self.before = {"cases": 0, "runs": []}     # earlier runs these agents learned in
         self.later = []        # frauds that only a default reveals: (due, number, memo)
         self.window, self.window_no = new_window(), 0
+        self.month = []        # counts of the latest windows, for the targets
         self.rows = []         # finished windows not yet written out
         self.got_through = []  # approved frauds and what was false in them, the same: hidden truth, for people only
 
@@ -91,7 +103,7 @@ class Duel:
             a = self.env.assess(app, vers)
             if a["policy_failures"] or rnd == self.env.max_rounds:
                 break       # an ordinary rule already says no, or time is up
-            wanted = [k for k in self.officer.choose_checks(app, vers, a, rng) if k in CHECKS]
+            wanted = [k for k in self.officer.choose_checks(app, vers, a, rng) if k in self.env.costs]
             if not wanted and not a["missing_documents"]:
                 break
             note("request_info", a, a["signals"] or [{"code": "EXTRA_CHECKS", "effect": "request_info", "message_th": "ขอตรวจสอบเพิ่มเติม",
@@ -170,6 +182,7 @@ class Duel:
                 w["honest_ineligible"] += not eligible
                 w["honest_eligible"] += eligible
                 w["false_reject"] += eligible and not ok
+                w["turned_away"] += eligible and not ok and not rule
                 # Taken for a fraudster: refused on suspicion alone, every ordinary lending rule being met.
                 w["false_alarm"] += eligible and not ok and not rule and not unable
                 only = {r["code"] for r in decisions[-1]["reasons"]} == {"OFFICER_RULE"}
@@ -202,6 +215,7 @@ class Duel:
                     w["loans"] += 1
                     w["lent_thb"] += case.app["loan"]["requested_amount"]
                     w["defaults"] += bad
+                    w["defaults_early"] += bad and seen["default_month"] <= watch
                     w["loans_honest"] += not fraud
                     w["defaults_honest"] += bad and not fraud
                     w["defaults_strategic"] += truth["default_type"] == "strategic"
@@ -295,13 +309,20 @@ class Duel:
         every = self.cfg["exam_every"]
         if every and (self.window_no == 0 or self.cases // every > (self.cases - w["cases"]) // every):
             row.update(exam.sit(self.cfg, self.officer))
+        if w["loans"]:      # only worlds where loans are repaid or not
+            k = self.cfg["officer"]["kpi"]
+            self.month = (self.month + [{x: w[x] for x in ("fraud_approved", "fraud", "turned_away", "honest_eligible", "defaults_early", "loans")}])[-k["windows"]:]
+            row["kpi"] = kpi(self.month, k)
+            row["kpi_met"] = all(x["value"] <= x["target"] for x in row["kpi"])
+            if hasattr(self.officer, "standing"):       # what the officer itself believes, and whether it is alarmed
+                row["officer_view"] = {**{x: round(v, 4) for x, v in self.officer.standing().items()}, "alert": self.officer.alert}
         self.rows.append(row)
         self.window, self.window_no = new_window(), self.window_no + 1
 
     def dump(self):
         return {"env": self.env.name, "env_state": self.env.dump(), "customer_name": self.customer.name, "officer_name": self.officer.name,
                 "turn": self.turn, "cases": self.cases, "campaign": self.campaign, "attempt": self.attempt,
-                "loans": self.loans, "later": self.later, "lent": self.lent, "before": self.before, "audits": list(self.audits), "window": self.window, "window_no": self.window_no,
+                "loans": self.loans, "later": self.later, "lent": self.lent, "month": self.month, "before": self.before, "audits": list(self.audits), "window": self.window, "window_no": self.window_no,
                 "customer": self.customer.dump(), "officer": self.officer.dump()}
 
     def learned(self):
@@ -327,7 +348,7 @@ class Duel:
         self.turn, self.cases, self.campaign, self.attempt = s["turn"], s["cases"], s["campaign"], s["attempt"]
         self.audits = deque(tuple(a) for a in s["audits"])
         self.loans, self.later, self.lent = [tuple(x) for x in s["loans"]], [tuple(x) for x in s["later"]], s["lent"]
-        self.before = s["before"]
+        self.before, self.month = s["before"], s.get("month", [])
         self.window, self.window_no = {**new_window(), **s["window"]}, s["window_no"]
         self.env.restore(s["env_state"])
         self.customer.restore(s["customer"])

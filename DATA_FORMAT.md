@@ -260,8 +260,20 @@
 - ก่อน v4 แผนที่มี `document_forgery` อาจไม่มีเอกสารใดเปลี่ยนจริง ให้ยึด `items` ไม่ใช่ `fraud_types`
 - `certain: false` = อนุมานได้ไม่ชัดว่าฉบับไหนถูกแก้ · `declared`/`actual` เป็นตัวเลข ข้อความ หรือ null
 
+## ส่วนเพิ่มของ profile v5 (ขบวนการจัดหารถ)
+
+- Application: `referral` (`type`: `none|dealer|agent|customer`, `referrer_id` หรือ null) และ `collateral.holding` ตามที่แจ้ง (`months_held`, `acquired_from`: `new|dealer|private|family`)
+- `registry_lookup.findings`: `last_transfer_days` (int หรือ null) และ `owner_matches` เป็น null ได้เมื่อแจ้งโอนแล้วแต่ทะเบียนยังไม่อัปเดต
+- `field_visit.findings`: `vehicle_use_matches` · การตรวจใหม่ `previous_owner_check`: `sale_confirmed`
+- สัญญาณ `RECENT_TRANSFER, TRANSFER_PENDING, HOLDING_MISMATCH, VEHICLE_USE_MISMATCH` · ผลตรวจขัดกับใบสมัคร `PREVIOUS_OWNER_DISPUTES`
+- Repayment: `collateral_outcome` เมื่อผิดนัด: `sold` ยึดขายได้ · `missing` หาไม่พบ · `claimed` เจ้าของจริงหรือเจ้าหนี้อื่นทวงคืน · null ถ้าไม่ผิดนัด
+- `fraud_types` ใหม่: `vehicle_ring` นำรถของคนอื่นมาจำนำผ่านขบวนการ
+- Ground truth: `true_ring_id` (null ถ้าไม่ใช่ขบวนการ), `true_transfer_status` (`registered` โอนแล้ว · `pending` รอทะเบียน · `none` ไม่มีการโอน)
+- Falsification: `item` `vehicle_source` · `method` `supplied_by_ring, sham_transfer`
+
 ## ประวัติ
 
+- 0.1 + v5 (30 ธ.ค. 2569): เพิ่ม `vehicle_ring`, `previous_owner_check` และที่มาของรถ; field เดิมไม่เปลี่ยน แต่ `owner_matches` เป็น null ได้ใน v5
 - 0.1 (29 ธ.ค. 2569): เพิ่ม `truth/falsifications.jsonl`; ไฟล์และ field เดิมไม่เปลี่ยน
 - 0.1 + v3 (29 ธ.ค. 2569): เพิ่มเศรษฐกิจ การผ่อน และ `strategic_default`; field เดิมไม่เปลี่ยน
 - 0.1 + v2 (29 ธ.ค. 2569): เพิ่มกลโกง 4 แบบและ `tactics` สำหรับ profile v2; field เดิมไม่เปลี่ยน

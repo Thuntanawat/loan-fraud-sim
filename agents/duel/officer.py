@@ -99,6 +99,18 @@ class LearningOfficer:
         self.buf = deque(maxlen=cfg["buffer"])
         self.seen = 0
         self.costs = dict.fromkeys(CHECKS, 0)               # filled in from the simulated lender
+        self.checks = list(CHECKS)
+
+    def offer(self, checks):
+        """Checks this lender offers on top of the usual ones: the officer has to learn what they are worth."""
+        for k in checks:
+            if k not in self.checks:
+                self.checks.append(k)
+                self._meet(k)
+
+    def _meet(self, check):
+        self.find.setdefault(check, Logistic(self.cfg["learning_rate"], self.cfg["l2"]))
+        self.useful.setdefault(check, 0.5)
 
     def feats(self, app, vers, a):
         return features(app, vers, a)
@@ -109,7 +121,7 @@ class LearningOfficer:
         done = {v["check_type"]: v["result"] for v in vers}
         # Other branches' applications show up a day later, so a repeated search can find more.
         late = sum(v["check_type"] == "internal_duplicate_search" for v in vers) == 1
-        open_ = [k for k in CHECKS if k not in done or done[k] == "inconclusive"
+        open_ = [k for k in self.checks if k not in done or done[k] == "inconclusive"
                  or (k == "internal_duplicate_search" and late and done[k] == "pass")]
         left = self.cfg["max_extra_checks"] - self.extra(vers)
         if left <= 0 or not open_:
@@ -154,7 +166,7 @@ class LearningOfficer:
         """memo is what `remember` returned at decision time; the truth arrives later, by audit."""
         f, y = memo["f"], float(is_fraud)
         self.model.update(f, y, weight)
-        for k in CHECKS:
+        for k in self.checks:
             if "fail:" + k in f:
                 self.useful[k] += min(1, .02 * weight) * (y - self.useful[k])
         self.buf.append((round(memo["s"], 5), bool(is_fraud), bool(eligible), bool(memo["rule"]), bool(memo.get("hit")), weight))
@@ -190,8 +202,9 @@ class LearningOfficer:
     def restore(self, s):
         self.model.restore(s["model"])
         for k, m in self.find.items():
-            m.restore(s["find"][k])
-        self.useful, self.threshold, self.seen = dict(s["useful"]), s["threshold"], s["seen"]
+            if k in s["find"]:
+                m.restore(s["find"][k])
+        self.useful, self.threshold, self.seen = {**self.useful, **s["useful"]}, s["threshold"], s["seen"]
         self.buf = deque((tuple(x) for x in s["buf"]), maxlen=self.cfg["buffer"])
 
 
@@ -211,6 +224,9 @@ class RuleOfficer:
 
     def __init__(self, cfg=None):
         self.costs = {}
+
+    def offer(self, checks):
+        pass
 
     def _open(self, vers, a):
         done = {v["check_type"]: v["result"] for v in vers}

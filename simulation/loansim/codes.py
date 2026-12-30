@@ -16,10 +16,14 @@ FRAUD_TYPES_V2 = ("loan_stacking", "appraiser_collusion", "employer_collusion", 
 # มีเฉพาะ profile v3 ขึ้นไป: กู้โดยตั้งใจจ่ายไม่กี่งวดแล้วทิ้งหนี้
 FRAUD_TYPES_V3 = ("strategic_default",)
 
+# มีเฉพาะ profile v5 ขึ้นไป: ขบวนการจัดหารถที่ไม่ใช่ของผู้กู้มาจำนำ ใช้ได้กับยานพาหนะเท่านั้น
+FRAUD_TYPES_V5 = ("vehicle_ring",)
+
 # ลูกเล่นที่ลูกค้าเลือกได้ใน v2
 TACTICS = ("ask_level", "pledge_gap_hours", "channel", "avoid_ring")
 CHANNELS = ("branch", "online")
 
+# การตรวจของทุก profile; v5 เพิ่ม previous_owner_check รายการจริงของแต่ละโลกคือ cfg["checks"]
 CHECK_TYPES = (
     "credit_bureau", "internal_duplicate_search", "registry_lookup", "identity_check",
     "employer_callback", "income_crosscheck", "second_appraisal", "field_visit",
@@ -51,6 +55,10 @@ SIGNAL_CODES = {
     "DUPLICATE_PERSON": "ผู้กู้มีใบสมัครอื่น",
     "REPAYMENT_RISK": "มีความเสี่ยงสูงที่จะไม่ชำระหนี้คืน",
     "SHARED_CONTACT": "ใช้เบอร์หรือที่อยู่ร่วมกับผู้กู้รายอื่น",
+    "RECENT_TRANSFER": "รถเพิ่งเปลี่ยนชื่อเจ้าของ",
+    "TRANSFER_PENDING": "แจ้งโอนรถแล้ว แต่ทะเบียนยังไม่อัปเดต",
+    "HOLDING_MISMATCH": "ระยะเวลาที่แจ้งว่าถือครองไม่ตรงกับวันโอนในทะเบียน",
+    "VEHICLE_USE_MISMATCH": "การใช้รถไม่สอดคล้องกับผู้กู้",
 }
 
 # ผลตรวจสอบที่ขัดกับใบสมัครอย่างชัดเจน
@@ -64,6 +72,7 @@ ADVERSE_CODES = {
     "SECOND_APPRAISAL_LOW": "ผลประเมินซ้ำต่ำกว่าราคาประเมินเดิม",
     "COLLATERAL_NOT_SEEN": "ลงพื้นที่แล้วไม่พบหลักประกัน",
     "BORROWER_NOT_USER": "ผู้กู้ไม่ใช่ผู้ใช้เงินหรือผู้ใช้ทรัพย์จริง",
+    "PREVIOUS_OWNER_DISPUTES": "เจ้าของเดิมไม่ยืนยันว่าขายหรือยกรถให้ผู้กู้",
 }
 
 PROCESS_CODES = {
@@ -78,4 +87,5 @@ MESSAGES = {**POLICY_CODES, **SIGNAL_CODES, **ADVERSE_CODES, **PROCESS_CODES}
 def fraud_types(cfg):
     """กลโกงที่ใช้ได้กับ config นี้"""
     version = cfg["world"].get("version", 1)
-    return FRAUD_TYPES + (FRAUD_TYPES_V2 if version >= 2 else ()) + (FRAUD_TYPES_V3 if version >= 3 else ())
+    return (FRAUD_TYPES + (FRAUD_TYPES_V2 if version >= 2 else ()) + (FRAUD_TYPES_V3 if version >= 3 else ())
+            + (FRAUD_TYPES_V5 if version >= 5 else ()))

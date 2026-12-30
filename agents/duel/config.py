@@ -6,7 +6,7 @@ DEFAULTS = {
     "seed": 20261228,
     "learn_from": "",                 # learned.json or checkpoint.json of an earlier run: its agents carry on here
     "environment": "auto",            # auto | loansim | standin
-    "world": "v3",                    # loansim only: v4 = v3 where every forged document leaves a trace, v3 = v2_1 with an economy that moves and loans that are repaid or not
+    "world": "v5",                    # loansim only: v5 = v4 plus rings that lend vehicles to be pledged, v4 = v3 where every forged document leaves a trace, v3 = v2_1 with an economy that moves and loans that are repaid or not
                                       # (v3_normal, v3_current, v3_recession hold one phase), v1 = first ten fraud types, v2 = patterns across applications too,
                                       # v2_1 = v2 with two giveaways of the simulator removed
     "honest_share": 0.7,              # GUESS: share of traffic that is honest
@@ -38,11 +38,13 @@ DEFAULTS = {
             "in_need_share": 0.5,     # at full pressure this share of campaigns is run by ordinary people in need
             "money_matters": 1.0,     # at full pressure the illicit money counts this much more
             "refusals_to_despair": 4, # refusals in a row until a customer at full pressure is fully desperate
+            "restless": 1.0,          # how readily a professional whose schemes stop paying turns to new ones; 0 = version 5
+            "recruited": 0.3,         # at full pressure, the chance that a ring lends a person in need a vehicle to pledge; 0 = version 5
             "less_deterred": 0.8,     # at full pressure a refusal costs this much less
         },
     },
     "officer": {
-        "kind": "prudent",            # prudent (version 5) | preventive (version 4) | rewarded (version 3) | rules (version 2) | score (version 1)
+        "kind": "adaptive",           # adaptive (version 6) | prudent (version 5) | preventive (version 4) | rewarded (version 3) | rules (version 2) | score (version 1)
         # Reward in points, paid when an audit reveals the truth.
         "reward_blocked": 1.0,        # for every fraud refused
         "cost_honest_refused": 0.5,   # GUESS: for every eligible honest applicant refused as a suspect
@@ -53,6 +55,9 @@ DEFAULTS = {
         "know_people": True,          # version 4: tells a returning customer from one who applies everywhere at once
         "trees": 80,                  # version 4: trees added to the linear score; 0 = none
         "trees_depth": 4,
+        "trees_cuts": 8,              # cut points per sign
+        "trees_sample": 0.5,          # share of the cases each tree sees
+        "trees_rate": 0.12,
         "trees_every": 1000,          # audits between two rounds of growing them
         "trees_memory": 6000,         # audited cases they are grown on
         # Version 5: loans that will not be repaid.
@@ -60,6 +65,28 @@ DEFAULTS = {
         "cost_good_payer_refused": 0.25,  # GUESS: profit on a good loan against the loss on a bad one
         "max_good_payers_refused": 0.10,  # GUESS: share of good payers it may turn away for this reason
         "probe_rate": 0.05,           # GUESS: share of such refusals approved after all, to go on learning
+        "kpi": {                      # version 6: targets of the officer, all GUESSES
+            "max_fraud_slipped": 0.14,      # of all fraud, the share approved
+            "max_good_turned_away": 0.20,   # of all eligible honest applicants, the share refused for any reason of the officer's
+            "max_bad_debt": 0.15,           # of approved loans, the share in default within loan_watch_months
+            "windows": 3,             # judged on this many windows of window_cases together, about a month
+            "steer": True,            # False: the same officer that never changes its way of working, to see what that is worth
+            "worry": 0.95,            # acts from this share of a target on, before it is missed
+            "audits": 3000,           # what the officer judges itself on: latest audits and latest loans come of age
+            "loans": 800,
+            "rising": 1.25,           # slipping this much more than usual raises the alert before the target is missed
+            "alert_trees_every": 600,
+            "alert_rules_every": 125,
+            "alert_learning": 1.0,
+            "alert_limit_used": 0.92, # on alert, with good customers to spare, it goes closer to the false-alarm limit
+            "alert_payer_room": 1.0,  # on alert or with too much bad debt: this many times max_good_payers_refused
+            "alert_payer_cost": 0.4,  # and a refused good payer counts this many times cost_good_payer_refused
+            "alert_cost_honest": 0.25,    # and minds a refused honest applicant this much instead of cost_honest_refused
+        },
+        "sharper": {                  # version 6: these replace the settings of the same name above
+            "first_checks": ["identity_check", "income_crosscheck", "employer_callback", "previous_owner_check"],   # cheap ones, on every case
+            "trees": 100, "trees_depth": 5, "trees_cuts": 32, "trees_sample": 0.8, "trees_rate": 0.1, "trees_memory": 8000,
+        },
         "loans_before_refusing": 600,
         "trees_every_loans": 1000,
         "rules_every": 250,           # audits between two looks for new rules
@@ -83,6 +110,7 @@ DEFAULTS = {
         "loss_share": 0.5,            # GUESS: part of a fraudulent loan that is lost
         "explore": 0.08,
         "max_false_alarm_rate": 0.10,   # stricter setting, 5% before; easy to change back. GUESS: eligible honest applicants refused as suspected fraud
+        "limit_used": 0.8,            # aims this far below the limit, because it judges by past scores
         "buffer": 3000,
         "threshold_every": 200,
     },

@@ -18,7 +18,9 @@
   "sample_start": 2500,
   "sample_per_second": 1.0,
   "reports_hide": [
-    "simulation/runs/seed7-n1000/report.md"
+    "simulation/runs/seed7-n1000/report.md",
+    "simulation/runs/v5_current-seed7-n2000/report.md",
+    "simulation/runs/v5_current-seed7-n2000/falsification_report.md"
   ],
   "history_notes": {
     "v4": "ระหว่างรุ่น 3 กับรุ่น 4 มีการแก้ตัวจำลองเล็กน้อย: การค้นใบซ้ำพบคนสุจริตที่กลับมายื่นได้แล้ว"

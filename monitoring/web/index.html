@@ -45,6 +45,7 @@ button{cursor:pointer}button:hover{background:var(--plane)}
 @media(max-width:640px){.prow{grid-template-columns:1fr 120px}.dum{grid-row:2;grid-column:1/3;margin:0 6px}}
 #hist{padding-top:8px;padding-bottom:24px}
 #leak{padding-top:24px;padding-bottom:32px}.lh{display:flex;gap:16px;justify-content:space-between;align-items:end;flex-wrap:wrap}
+#rg{display:block;width:100%;min-width:640px}#rg text{fill:var(--ink);font-size:14px}#rg .head{fill:var(--dim)}
 #pg{display:block;width:100%;min-width:760px}#pg text{fill:var(--ink);font-size:14px;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}#pg .head{fill:var(--dim)}
 #pg .rib{fill:none;stroke:var(--cust);stroke-opacity:.5;cursor:pointer}#pg .rib.stop{stroke:var(--off)}#pg .rib.off{stroke-opacity:.1}#pg .rib.on{stroke-opacity:.85}
 #plist{list-style:none;margin:0;padding:0}#plist button{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 6px;line-height:1.5;font-size:15px}#plist button[aria-pressed=true]{background:var(--plane)}#plist small{display:block;font-size:13px;color:var(--dim)}
@@ -105,6 +106,21 @@ footer{background:var(--plane);padding:24px 0 48px;margin-top:32px}footer li{mar
 <section class="w" id="leak"><div class="lh"><div><h2 id="phead">เส้นทางของเคสทุจริต</h2><p class="dim" id="pnote"></p></div>
 <div class="lh"><label>แสดง<select id="side2"><option value="both">หลุดและถูกหยุด</option><option value="slip">เฉพาะที่หลุด</option><option value="stop">เฉพาะที่ถูกหยุด</option></select></label><label>เรียงตาม<select id="by"><option value="n">จำนวนเคส</option><option value="amt">วงเงิน</option></select></label></div></div>
 <div class="cols"><div class="stage"><svg id="pg" height="560" role="img" aria-label="แผนภาพเส้นทางทุจริตที่หลุดและที่ถูกหยุด รายละเอียดอยู่ในรายการข้างกัน"></svg></div><ol id="plist"></ol></div></section>
+<section class="w" id="goal" hidden><h2>เจ้าหน้าที่ทำได้ตาม KPI ไหม</h2><p id="kpnote"></p>
+<p class="dim">นับทุกเคสของการรันนี้ แบ่งเป็นช่วงละราว 3,000 ใบ เป้าทั้งหมดเป็นค่าที่ Claude สมมติขึ้น ไม่ใช่เป้าของบริษัทจริง ค่าที่แสดงคิดจากเฉลย เจ้าหน้าที่เห็นแค่ค่าที่ตัวเองประเมิน</p>
+<table id="kptab" class="stack wide"></table>
+<div class="key"><span>เส้นประ = เป้า</span><span>พื้นสีเทา = ช่วงที่ตก KPI</span></div><div id="kpl"></div>
+<p id="kpal"></p>
+<div id="kpc"><h3>ถ้าไม่ปรับตัวตาม KPI ผลต่างกันไหม</h3><p class="dim" id="kpcn"></p><table id="kpct" class="stack wide"></table></div>
+<details><summary>ดูรายช่วงเป็นตาราง</summary><div class="scroll"><table id="kpall"></table></div></details></section>
+<section class="w" id="ring" hidden><h2>ขบวนการให้ยืมรถไปหลอกจำนำ</h2><p id="rgnote"></p>
+<p class="dim">นับทุกเคสของการรันนี้ เป็นเฉลยของระบบจำลอง เจ้าหน้าที่ไม่เห็นว่าใบไหนอยู่ในขบวนการเดียวกัน ชื่อขบวนการและผู้แนะนำเป็นรหัสสมมติ</p>
+<label>ขบวนการ<select id="rgpick"></select></label>
+<div class="key"><span><i style="background:var(--cust)"></i>ผ่านอนุมัติ</span><span><i style="background:var(--off)"></i>ถูกหยุด</span></div>
+<div class="stage"><svg id="rg" role="img" aria-label="แผนภาพผู้แนะนำ ขบวนการ และสาขาที่ยื่น ตัวเลขอยู่ในตารางด้านล่าง"></svg></div>
+<p class="dim" id="rgref"></p>
+<table id="rgtab" class="stack wide"></table>
+<div id="bw"><h3>มิจฉาชีพ กับคนทั่วไปที่เดือดร้อน</h3><p class="dim">นับทุกครั้งที่ลองทุจริตในการรันนี้ ทุกวิธี ไม่ใช่เฉพาะขบวนการรถ หนึ่งครั้งอาจยื่นหลายใบ</p><table id="bwt" class="stack wide"></table></div></section>
 <section class="w" id="docs" hidden><h2>เอกสารอะไรที่ไม่จริง และผ่านไปได้อย่างไร</h2>
 <p id="dcnote"></p><p class="dim">นับทุกเคสที่โหลดไว้ตามหลักประกันที่เลือก ใบสมัครหนึ่งใบอยู่ได้หลายแถว</p>
 <div class="key"><span><i style="background:var(--grey)"></i>ไม่ได้ตรวจ</span><span><i style="background:var(--cust)"></i>ตรวจแล้วแต่ไม่พบ</span><span><i style="background:var(--hon)"></i>ผลไม่ชัด</span><span><i style="background:var(--off)"></i>ตรวจพบแต่ยังอนุมัติ</span></div>

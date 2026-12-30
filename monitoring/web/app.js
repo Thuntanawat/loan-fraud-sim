@@ -6,10 +6,10 @@ const TH = {
   motorcycle: 'มอเตอร์ไซค์', car: 'รถยนต์', pickup: 'รถกระบะ', truck_10w: 'รถสิบล้อ', farm_vehicle: 'รถเกษตร', land: 'ที่ดิน', housing: 'ที่อยู่อาศัย',
   income_inflation: 'แจ้งรายได้สูงเกินจริง', occupation_fabrication: 'แจ้งอาชีพเท็จ', document_forgery: 'เอกสารปลอม', collateral_overvaluation: 'ราคาประเมินเกินจริง',
   condition_misrepresentation: 'ปิดบังสภาพทรัพย์', double_pledge: 'ใช้ทรัพย์เดียวยื่นหลายสาขา', ownership_fraud: 'ไม่ใช่เจ้าของจริง', identity_misuse: 'ใช้ตัวตนผู้อื่น', nominee_borrower: 'กู้แทนผู้อื่น', debt_concealment: 'ปิดบังหนี้เดิม',
-  loan_stacking: 'กู้ซ้อนหลายสาขา', appraiser_collusion: 'ผู้ประเมินร่วมมือ', employer_collusion: 'นายจ้างร่วมมือ', staged_income: 'สร้างประวัติรายได้ล่วงหน้า', strategic_default: 'ตั้งใจจ่ายไม่กี่งวดแล้วทิ้งหนี้',
+  loan_stacking: 'กู้ซ้อนหลายสาขา', appraiser_collusion: 'ผู้ประเมินร่วมมือ', employer_collusion: 'นายจ้างร่วมมือ', staged_income: 'สร้างประวัติรายได้ล่วงหน้า', strategic_default: 'ตั้งใจจ่ายไม่กี่งวดแล้วทิ้งหนี้', vehicle_ring: 'ใช้รถที่ขบวนการให้ยืมมาจำนำ',
   ltv_high: 'LTV สูง', dsr_high: 'DSR สูง', tamper_high: 'เอกสารมีร่องรอยแก้ไข', appraisal_gap: 'ราคาประเมินสูงกว่าราคากลาง', new_job: 'เพิ่งเริ่มงาน', informal_income: 'รายได้ไม่ประจำ',
   chk_credit_bureau: 'เครดิตบูโรไม่ผ่าน', chk_internal_duplicate_search: 'พบใบสมัครซ้ำ', chk_registry_lookup: 'ทะเบียนทรัพย์ไม่ตรง', chk_identity_check: 'ยืนยันตัวตนไม่ผ่าน',
-  chk_employer_callback: 'นายจ้างไม่ยืนยัน', chk_income_crosscheck: 'รายได้ไม่สอดคล้อง', chk_second_appraisal: 'ประเมินซ้ำไม่ผ่าน', chk_field_visit: 'ลงพื้นที่ไม่ผ่าน',
+  chk_employer_callback: 'นายจ้างไม่ยืนยัน', chk_income_crosscheck: 'รายได้ไม่สอดคล้อง', chk_second_appraisal: 'ประเมินซ้ำไม่ผ่าน', chk_field_visit: 'ลงพื้นที่ไม่ผ่าน', chk_previous_owner_check: 'เจ้าของเดิมไม่ยืนยันการขาย',
   o_fraud: 'เป็นเคสทุจริต', o_approved: 'ทุจริตผ่านอนุมัติ', o_blocked: 'ทุจริตถูกบล็อก', o_goodrej: 'สุจริตถูกปฏิเสธ',
   fraud_approved: 'ทุจริตผ่านอนุมัติ', fraud_blocked: 'ทุจริตถูกบล็อก', good_approved: 'สุจริตผ่านอนุมัติ', good_rejected: 'สุจริตถูกปฏิเสธ' };
 // คำแปลรหัสเหตุผลจาก simulation/loansim/codes.py
@@ -43,6 +43,11 @@ Object.assign(TH, {
  "SECOND_APPRAISAL_LOW": "ผลประเมินซ้ำต่ำกว่าราคาประเมินเดิม",
  "COLLATERAL_NOT_SEEN": "ลงพื้นที่แล้วไม่พบหลักประกัน",
  "BORROWER_NOT_USER": "ผู้กู้ไม่ใช่ผู้ใช้เงินหรือผู้ใช้ทรัพย์จริง",
+ "RECENT_TRANSFER": "รถเพิ่งเปลี่ยนชื่อเจ้าของ",
+ "TRANSFER_PENDING": "แจ้งโอนรถแล้ว แต่ทะเบียนยังไม่อัปเดต",
+ "HOLDING_MISMATCH": "ระยะเวลาที่แจ้งว่าถือครองไม่ตรงกับวันโอนในทะเบียน",
+ "VEHICLE_USE_MISMATCH": "การใช้รถไม่สอดคล้องกับผู้กู้",
+ "PREVIOUS_OWNER_DISPUTES": "เจ้าของเดิมไม่ยืนยันว่าขายหรือยกรถให้ผู้กู้",
  "FRAUD_SCORE_HIGH": "คะแนนเสี่ยงทุจริตสูงเกินเกณฑ์",
  "OFFICER_RULE": "เข้ากฎที่ Agent เจ้าหน้าที่สร้างเอง",
  "ALL_CHECKS_PASSED": "ผ่านเกณฑ์และการตรวจสอบที่กำหนด",
@@ -51,7 +56,7 @@ Object.assign(TH, {
 const th = k => TH[k] || k;   // รหัสใหม่ที่ยังไม่มีคำแปลจะแสดงรหัสเดิม
 const RC = { fraud_approved: 'var(--cust)', fraud_blocked: 'var(--off)', good_approved: 'var(--line)', good_rejected: 'var(--hon)' };
 const demo = document.documentElement.dataset.mode === 'demo', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let rows = [], meta = {}, epoch = 0, last = 0, paused = false, sel = null, selPath = null, selRule = null, rules = null, points = null, prog = null, exams = null, hist = null, comp = null, scenes = null, runs = [], pickRunId = null, sideV = '', edges = [], fail = 0, lastNew = Date.now();
+let rows = [], meta = {}, epoch = 0, last = 0, paused = false, sel = null, selPath = null, selRule = null, rules = null, points = null, prog = null, exams = null, hist = null, comp = null, scenes = null, rings = null, runs = [], pickRunId = null, sideV = '', edges = [], fail = 0, lastNew = Date.now();
 
 /* ---------- รับข้อมูล ---------- */
 let feed = null;
@@ -85,7 +90,7 @@ async function pull() {
       if (rows.length > d.keep) rows = rows.slice(-d.keep);
     }
     const newSide = d.side_v !== sideV;
-    if (newSide) { rules = d.side.rules; points = d.side.points; prog = d.side.progress; exams = d.side.exams; hist = d.side.history; comp = d.side.compare; scenes = d.side.scenes; sideV = d.side_v; }
+    if (newSide) { rules = d.side.rules; points = d.side.points; prog = d.side.progress; exams = d.side.exams; hist = d.side.history; comp = d.side.compare; scenes = d.side.scenes; rings = d.side.rings; sideV = d.side_v; }
     more = last < d.last; meta = d; fail = 0;
     if (!more && (d.rounds.length || reset || newSide)) draw();
   } catch (e) { fail++; }
@@ -138,7 +143,7 @@ function draw() {
     .map(([a, b, c]) => `<div><b>${a}</b><span>${b}</span><span class="dim">${c}</span></div>`).join('');
   const th0 = meta.thresholds;
   if (th0) $('thr').textContent = `เกณฑ์แบ่งปัจจัย (ค่าสมมติ แก้ได้ใน config.json): LTV เกิน ${pc(th0.ltv_high)}, DSR เกิน ${pc(th0.dsr_high)}, คะแนนร่องรอยแก้ไขตั้งแต่ ${th0.tamper_high}, ราคาประเมินสูงกว่าราคากลางตั้งแต่ ${pc(th0.appraisal_over_reference - 1)}, อายุงานต่ำกว่า ${th0.new_job_months} เดือน`;
-  drawMoney(mv); drawHistory(); drawPaths(); drawDocs(); drawProgress(); drawDebt(); drawNet(); drawRules(); drawPoints(); drawWr(); drawCols(); drawCases();
+  drawMoney(mv); drawHistory(); drawPaths(); drawKpi(); drawRings(); drawDocs(); drawProgress(); drawDebt(); drawNet(); drawRules(); drawPoints(); drawWr(); drawCols(); drawCases();
 }
 
 /* ---------- วงเงิน ---------- */
@@ -243,7 +248,8 @@ function drawHistory() {
 }
 /* ความก้าวหน้าของเจ้าหน้าที่ นับทุกเคสของ run จึงไม่ขึ้นกับตัวกรองช่วงรอบ */
 const VERDICT = { '-1': ['หลุดน้อยลง', 'var(--off)'], 0: ['ยังไม่ต่างชัดเจน', 'var(--grey)'], 1: ['หลุดมากขึ้น', 'var(--cust)'] };
-const OFFICER = { fixed_rules: 'กฎตายตัว', learning: 'รุ่น 1', rule_maker: 'รุ่น 2', rewarded: 'รุ่น 3', preventive: 'รุ่น 4', prudent: 'รุ่น 5' };
+const OFFICER = { fixed_rules: 'กฎตายตัว', learning: 'รุ่น 1', rule_maker: 'รุ่น 2', rewarded: 'รุ่น 3', preventive: 'รุ่น 4', prudent: 'รุ่น 5', adaptive: 'รุ่น 6' };
+const officer = r => (OFFICER[r.who || r.officer] || r.who || r.officer) + (r.scene === 'never_adapts' ? ' แบบไม่ปรับตาม KPI' : '');
 function drawProgress() {
   const Q = (points || []).filter(p => p.k != null && p.pol != null && p.he), has3 = Q.length >= 6;
   const sat = (points || []).filter(p => p.ex != null);
@@ -281,12 +287,78 @@ function drawProgress() {
   for (const e of $('pgrows').children) { e.onpointermove = v => tip(v, e.dataset.t); e.onpointerleave = () => tip(); }
   $('pgtab').innerHTML = `<thead><tr><th>วิธี</th><th class="num">ต้น: ผ่าน/ลอง</th><th class="num">กลาง: ผ่าน/ลอง</th><th class="num">ท้าย: ผ่าน/ลอง</th><th class="num">ถูกหยุดช่วงท้าย</th><th class="num">q</th><th>สรุป</th></tr></thead><tbody>` + G.rows.map(r => `<tr><td>${esc(name(r))}</td>${r.v.map(c => `<td class="num">${nf(c[0])}/${nf(c[1])}</td>`).join('')}<td class="num">${pc(1 - r.b, 1)}</td><td class="num">${r.q < .001 ? '<0.001' : r.q.toFixed(3)}</td><td>${VERDICT[r.up][0]}</td></tr>`).join('') + '</tbody>';
 }
+/* KPI ของเจ้าหน้าที่ ตั้งแต่รุ่น 6 ค่าแต่ละแถวรวม 3 หน้าต่างล่าสุด จึงหยิบทุก 3 แถวให้ช่วงไม่ซ้อนกัน */
+const KPI = { fraud_slipped: 'ทุจริตที่ผ่านอนุมัติ', good_turned_away: 'คนสุจริตที่เข้าเกณฑ์แต่ถูกปฏิเสธ', bad_debt_early: 'สินเชื่อที่เป็นหนี้เสียใน 6 เดือน' };
+function drawKpi() {
+  const P = (points || []).filter(p => p.kp).filter((p, i) => i % 3 === 2), p1 = x => x == null ? '–' : pc(x, 1);
+  $('goal').hidden = P.length < 2;
+  if (P.length < 2) return;
+  const ok = k => k[3] == null || (k[2] === 'min' ? k[3] >= k[1] : k[3] <= k[1]), all = p => p.kp.every(ok), half = Math.floor(P.length / 2), H = [P.slice(0, half), P.slice(half)];
+  const cnt = (c, f) => `${c.filter(f).length}/${c.length}`, K = P[0].kp.map((k, i) => ({ i, name: KPI[k[0]] || k[0], goal: k[1], dir: k[2] === 'min' ? 'ไม่ต่ำกว่า' : 'ไม่เกิน' }));
+  const avg = (c, i) => { const v = c.map(p => p.kp[i][3]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const worst = K.map(k => ({ ...k, bad: H[1].filter(p => !ok(p.kp[k.i])).length })).sort((a, b) => b.bad - a.bad)[0];
+  $('kpnote').textContent = `ครึ่งแรกผ่านครบทุกข้อ ${H[0].filter(all).length} จาก ${H[0].length} ช่วง ครึ่งหลังผ่าน ${H[1].filter(all).length} จาก ${H[1].length} ช่วง` + (worst.bad ? ` ข้อที่ตกบ่อยสุดในครึ่งหลังคือ${worst.name} (${worst.bad} ช่วง)` : '');
+  const fill = (id, L, R) => { $(id).innerHTML = `<thead><tr>${L.map((x, i) => `<th${i ? ' class="num"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>` + R.map(c => '<tr>' + c.map((x, i) => `<td data-l="${L[i]}"${i ? ' class="num"' : ''}>${esc(x)}</td>`).join('') + '</tr>').join('') + '</tbody>'; };
+  fill('kptab', ['KPI', 'เป้า', 'เฉลี่ยครึ่งแรก', 'เฉลี่ยครึ่งหลัง', 'ช่วงที่ผ่าน ครึ่งแรก', 'ช่วงที่ผ่าน ครึ่งหลัง'], K.map(k => [k.name, `${k.dir} ${pc(k.goal)}`, ...H.map(c => p1(avg(c, k.i))), ...H.map(c => cnt(c, p => ok(p.kp[k.i])))]));
+  if ($('kpl').children.length !== K.length) $('kpl').innerHTML = K.map(k => `<div><h3>${esc(k.name)}</h3><svg class="ln" tabindex="0" role="img" aria-label="กราฟเส้น ${esc(k.name)} ดูค่าในตารางด้านล่าง"></svg></div>`).join('');
+  const top = Math.max(...P.flatMap(p => p.kp.map(k => Math.max(k[3] || 0, k[1])))), max = [.2, .3, .4, .6, .8, 1].find(x => x >= top) || 1;
+  K.forEach(k => lines($('kpl').children[k.i].querySelector('svg'), P.map(p => ({ z: p.z, v: [p.kp[k.i][3]], bad: !ok(p.kp[k.i]) })), ['var(--ink)'], max, x => pc(x, x * 100 % 1 ? 1 : 0),
+    i => `ถึงรอบ ${nf(P[i].z)}\n${k.name} ${p1(P[i].kp[k.i][3])}\nเป้า${k.dir} ${pc(k.goal)}: ${ok(P[i].kp[k.i]) ? 'ผ่าน' : 'ตก'}`, 0, q => q.bad, k.goal));
+  const f = P.filter(p => p.kp.some(k => k[0] === 'fraud_slipped' && !ok(k)));
+  $('kpal').textContent = f.length ? `ใน ${f.length} ช่วงที่ทุจริตหลุดเกินเป้า เจ้าหน้าที่เตือนตัวเองจากค่าที่ประเมินได้ ${f.filter(p => p.al).length} ช่วง` : '';
+  const C = (comp || []).filter(r => r.kpi_all_met_rate != null), R = C.map(r => [r.kpi_all_met_rate_min, r.kpi_all_met_rate_max]);
+  $('kpc').hidden = C.length < 2;
+  if (C.length < 2) return void rowsOf();
+  $('kpcn').textContent = `ลูกค้าและโลกจำลองเดียวกัน เฉลี่ย ${C[0].seeds} ชุดสุ่ม ชุดละ ${nf(C[0].each)} ใบ นับครึ่งหลัง ในวงเล็บคือชุดต่ำสุดถึงสูงสุด ` + (Math.max(...R.map(x => x[0])) <= Math.min(...R.map(x => x[1])) ? 'ช่วงผลของทุกแบบทับกัน จึงยังบอกไม่ได้ว่าแบบไหนดีกว่า' : '');
+  fill('kpct', ['เจ้าหน้าที่', 'ช่วงที่ผ่านครบทุกข้อ', 'ทุจริตหลุด', 'สุจริตถูกปฏิเสธทุกเหตุ', 'หนี้เสีย'], C.map(r => [officer(r), `${pc(r.kpi_all_met_rate)} (${pc(r.kpi_all_met_rate_min)}–${pc(r.kpi_all_met_rate_max)})`, p1(r.customer_win_rate), p1(r.false_reject_rate), p1(r.default_rate)]));
+  rowsOf();
+  function rowsOf() { fill('kpall', ['ถึงรอบ', ...K.map(k => k.name), 'ผ่านครบ'], P.map(p => [nf(p.z), ...p.kp.map(k => p1(k[3]) + (ok(k) ? '' : ' ตก')), all(p) ? 'ผ่าน' : 'ไม่ผ่าน'])); }
+}
+const WHO = { professional: 'มิจฉาชีพ', in_need: 'คนทั่วไปที่เดือดร้อน' };
+function drawWho() {
+  const Q = (points || []).filter(p => p.bw), G = {}, cut = Q.length / 2;
+  Q.forEach((p, i) => { for (const [k, v] of Object.entries(p.bw)) { const g = G[k] ||= [0, 0, 0, 0, 0]; g[0] += v[0]; g[1] += v[1]; g[2] += v[2]; if (i >= cut) { g[3] += v[0]; g[4] += v[1]; } } });
+  const E = Object.entries(G).sort((a, b) => b[1][0] - a[1][0]), L = ['ใครทุจริต', 'ครั้งที่ลอง', 'สำเร็จ', 'ครึ่งแรก', 'ครึ่งหลัง', 'เงินเกินสิทธิ์ต่อครั้งที่ลอง (บาท)'], r = (a, n) => n ? pc(a / n, 1) : '–';
+  $('bw').hidden = !E.length;
+  $('bwt').innerHTML = `<thead><tr>${L.map((x, i) => `<th${i ? ' class="num"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>` + E.map(([k, g]) => '<tr>' + [esc(WHO[k] || k), nf(g[0]), r(g[1], g[0]), r(g[1] - g[4], g[0] - g[3]), r(g[4], g[3]), nf(Math.round(g[2] / g[0]))].map((x, i) => `<td data-l="${L[i]}"${i ? ' class="num"' : ''}>${x}</td>`).join('') + '</tr>').join('') + '</tbody>';
+}
+/* ขบวนการจัดหารถ มีตั้งแต่โลก v5: ผู้แนะนำ → ขบวนการ → สาขา */
+const REF = { none: 'ไม่มีผู้แนะนำ', dealer: 'เต็นท์รถ', agent: 'นายหน้า', customer: 'ลูกค้าเดิม' };
+function drawRings() {
+  const R = rings?.rings || [], pick = $('rgpick'), min = +$('min').value, f0 = x => nf(Math.round(x));
+  $('ring').hidden = !R.length;
+  if (!R.length) return;
+  drawWho();
+  const ids = R.map(r => r.id).join();
+  if (pick.dataset.ids !== ids) { const old = pick.value; pick.dataset.ids = ids; pick.innerHTML = R.map(r => `<option value="${esc(r.id)}">${esc(r.id)} (ผ่าน ${f0(r.k)})</option>`).join(''); if (R.some(r => r.id === old)) pick.value = old; }
+  const A = rings.all, g = R.find(r => r.id === pick.value) || R[0];
+  $('rgnote').textContent = `พบ ${nf(rings.total)} ขบวนการ ยื่น ${f0(A.n)} ใบ ผ่าน ${f0(A.k)} ใบ (${pc(A.k / A.n, 1)}) รถที่ยึดคืนไม่ได้ ${f0(A.lost)} คัน เงินสูญ ${baht(A.loss)}`;
+  const group = key => { const m = new Map(); for (const l of g.links) { const [k, t] = key(l), e = m.get(k) || m.set(k, { k, t, n: 0, a: 0 }).get(k); e.n += l[3]; e.a += l[4]; } return [...m.values()].sort((a, b) => b.n - a.n); };
+  let L = group(l => [l[1] || 'none', l[1] ? `${REF[l[0]] || l[0]} ${l[1]}` : REF.none]);
+  if (L.length > 8) { const rest = L.slice(7); L = [...L.slice(0, 7), { k: '', t: `ผู้แนะนำอื่น ${rest.length} ราย`, n: rest.reduce((a, x) => a + x.n, 0), a: rest.reduce((a, x) => a + x.a, 0) }]; }
+  const B = group(l => [l[2], 'สาขา ' + l[2]]), s = $('rg'), W = Math.max(640, s.clientWidth || 0), body = 200, gap = 26, X = [W * .34, W * .52, W * .74], H = Math.max(L.length, B.length) * gap + body + 50;
+  const lay = N => { const free = (H - 50 - body) / N.length; let y = 36 + free / 2; for (const e of N) { e.h = body * e.n / g.n; e.y = y; y += e.h + free; } };
+  lay(L); lay(B);
+  const top = (H - body + 36 - 14) / 2, link = (x1, y1, x2, y2, h, c) => h > 0 ? `<path fill="none" stroke="${c}" stroke-opacity=".5" stroke-width="${Math.max(1, h).toFixed(1)}" d="M${x1},${y1 + h / 2}C${(x1 + x2) / 2},${y1 + h / 2} ${(x1 + x2) / 2},${y2 + h / 2} ${x2},${y2 + h / 2}"/>` : '';
+  const box = (x, y, h) => `<rect x="${x}" y="${y}" width="6" height="${Math.max(3, h)}" rx="2" fill="var(--ink)"/>`;
+  let o = [['ผู้แนะนำ', X[0] - 14, 'end'], ['ขบวนการ', X[1] + 3, 'middle'], ['สาขาที่ยื่น', X[2] + 20, 'start']].map(([t, x, a]) => `<text class="head" x="${x}" y="20" text-anchor="${a}">${t}</text>`).join('');
+  for (const [N, left] of [[L, true], [B, false]]) { let y = top; for (const e of N) { const a = body * e.a / g.n, b = e.h - a; let yy = e.y;
+    for (const [h, c] of [[a, 'var(--cust)'], [b, 'var(--off)']]) { o += left ? link(X[0] + 6, yy, X[1], y, h, c) : link(X[1] + 6, y, X[2], yy, h, c); y += h; yy += h; }
+    o += box(left ? X[0] : X[2], e.y, e.h) + `<text x="${left ? X[0] - 14 : X[2] + 20}" y="${e.y + e.h / 2 + 4}" text-anchor="${left ? 'end' : 'start'}">${esc(e.t)} <tspan style="fill:var(--dim)">${f0(e.a)}/${f0(e.n)}</tspan></text>`; } }
+  o += box(X[1], top, body) + `<text x="${X[1] + 3}" y="${top - 10}" text-anchor="middle" style="font-weight:600">${esc(g.id)}</text>`;
+  s.setAttribute('height', H); s.innerHTML = o;
+  const ref = [...new Set(g.links.map(l => l[1]).filter(Boolean))], sent = ref.reduce((a, r) => a + (rings.referrers[r] || 0), 0), own = g.links.reduce((a, l) => a + (l[1] ? l[3] : 0), 0);
+  $('rgref').textContent = ref.length ? `ตัวเลขหลังชื่อคือ ผ่าน/ยื่น ผู้แนะนำ ${ref.length} รายนี้ส่งใบสมัครทั้งหมด ${f0(sent)} ใบ เป็นของขบวนการนี้ ${f0(own)} ใบ ชื่อผู้แนะนำอย่างเดียวจึงยังไม่ใช่หลักฐานว่าทุจริต` : 'ตัวเลขหลังชื่อคือ ผ่าน/ยื่น';
+  const C = ['ขบวนการ', 'ยื่น (ใบ)', 'ผ่าน (ใบ)', 'อัตราผ่าน', 'สาขา', 'ผู้แนะนำ', 'รถที่ยึดคืนไม่ได้', 'เงินสูญ'];
+  $('rgtab').innerHTML = `<thead><tr>${C.map((x, i) => `<th${i ? ' class="num"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>` + R.slice(0, 10).map(r => { const u = i => new Set(r.links.map(l => l[i]).filter(Boolean)).size;
+    return '<tr>' + [esc(r.id), f0(r.n), f0(r.k), r.kept < min ? 'ตัวอย่างน้อย' : pc(r.k / r.n, 1), u(2), u(1), f0(r.lost), baht(r.loss)].map((x, i) => `<td data-l="${C[i]}"${i ? ' class="num"' : ''}>${x}</td>`).join('') + '</tr>'; }).join('') + '</tbody>';
+}
 /* เอกสารที่ไม่จริง: r.fd = [เอกสาร, แบบ, ผลตรวจ 0 ไม่ได้ตรวจ 1 ไม่พบ 2 ไม่ชัด 3 พบ, คะแนนร่องรอย] */
 const DOC = { salary_slip: 'สลิปเงินเดือน', bank_statement: 'รายการเดินบัญชี', income_certificate: 'หนังสือรับรองรายได้', national_id_card: 'บัตรประชาชน', vehicle_registration: 'เล่มทะเบียนรถ', title_deed: 'โฉนดที่ดิน', appraisal_report: 'รายงานประเมินราคา', income_doc: 'เอกสารรายได้ (ไม่ได้บันทึกว่าใบไหน)' };
 const HOW = { figures_altered: ['ตัวเลขรายได้ถูกแก้ให้สูงกว่าจริง', 'ตรวจรายได้ไขว้'], genuine_but_staged: ['เอกสารจริง แต่รายได้ในช่วงนั้นถูกจัดฉากไว้ก่อน', 'ตรวจรายได้ไขว้'], genuine_by_collusion: ['นายจ้างที่ร่วมมือออกให้ แต่เนื้อหาเท็จ', 'ตรวจรายได้ไขว้'], issuer_did_not_issue: ['อ้างนายจ้างที่ไม่ได้จ้างและไม่ได้ออกให้', 'โทรถามนายจ้าง'],
-  owner_altered: ['ชื่อเจ้าของถูกเปลี่ยนเป็นผู้กู้', 'ตรวจทะเบียนทรัพย์'], belongs_to_other: ['เป็นบัตรของคนอื่น', 'ตรวจตัวตน'], content_fabricated: ['ทำขึ้นเองทั้งฉบับ แต่ตัวเลขตรงความจริง', 'ดูร่องรอยแก้ไขในเอกสาร'], lien_hidden: ['ภาระผูกพันถูกลบออกจากเอกสาร', 'ตรวจทะเบียนทรัพย์'], value_inflated: ['ราคาสูงเกินจริง', 'ประเมินราคาซ้ำ'], appraisal_collusion: ['ผู้ประเมินที่ร่วมมือออกให้ ราคาสูงเกินจริง', 'ประเมินราคาซ้ำ'] };
+  owner_altered: ['ชื่อเจ้าของถูกเปลี่ยนเป็นผู้กู้', 'ตรวจทะเบียนทรัพย์'], belongs_to_other: ['เป็นบัตรของคนอื่น', 'ตรวจตัวตน'], content_fabricated: ['ทำขึ้นเองทั้งฉบับ แต่ตัวเลขตรงความจริง', 'ดูร่องรอยแก้ไขในเอกสาร'], sham_transfer: ['โอนชื่อชั่วคราวเพื่อใช้กู้ ไม่ได้ขายจริง', 'สอบถามเจ้าของเดิม'], lien_hidden: ['ภาระผูกพันถูกลบออกจากเอกสาร', 'ตรวจทะเบียนทรัพย์'], value_inflated: ['ราคาสูงเกินจริง', 'ประเมินราคาซ้ำ'], appraisal_collusion: ['ผู้ประเมินที่ร่วมมือออกให้ ราคาสูงเกินจริง', 'ประเมินราคาซ้ำ'] };
 const howOf = (d, h) => HOW[d === 'appraisal_report' && h === 'genuine_by_collusion' ? 'appraisal_collusion' : h] || [h, '–'];
-const NODOC = { strategic_default: ['', 'ไม่มีการตรวจใดเห็น ต้องประเมินความเสี่ยงไม่ชำระ'], loan_stacking: ['internal_duplicate_search', 'ค้นใบสมัครซ้ำ'], double_pledge: ['internal_duplicate_search', 'ค้นใบสมัครซ้ำ'], nominee_borrower: ['field_visit', 'ลงพื้นที่'], condition_misrepresentation: ['second_appraisal', 'ประเมินราคาซ้ำ'], debt_concealment: ['credit_bureau', 'เครดิตบูโร'], ownership_fraud: ['registry_lookup', 'ตรวจทะเบียนทรัพย์'], occupation_fabrication: ['employer_callback', 'โทรถามนายจ้าง'], income_inflation: ['income_crosscheck', 'ตรวจรายได้ไขว้'] };
+const NODOC = { vehicle_ring: ['previous_owner_check', 'สอบถามเจ้าของเดิม'], strategic_default: ['', 'ไม่มีการตรวจใดเห็น ต้องประเมินความเสี่ยงไม่ชำระ'], loan_stacking: ['internal_duplicate_search', 'ค้นใบสมัครซ้ำ'], double_pledge: ['internal_duplicate_search', 'ค้นใบสมัครซ้ำ'], nominee_borrower: ['field_visit', 'ลงพื้นที่'], condition_misrepresentation: ['second_appraisal', 'ประเมินราคาซ้ำ'], debt_concealment: ['credit_bureau', 'เครดิตบูโร'], ownership_fraud: ['registry_lookup', 'ตรวจทะเบียนทรัพย์'], occupation_fabrication: ['employer_callback', 'โทรถามนายจ้าง'], income_inflation: ['income_crosscheck', 'ตรวจรายได้ไขว้'] };
 const ST = ['ไม่ได้ตรวจ', 'ไม่พบ', 'ไม่ชัด', 'พบ'], STC = ['var(--grey)', 'var(--cust)', 'var(--hon)', 'var(--off)'], TRACE = .45;
 function drawDocs() {
   const F = rows.filter(r => r.fraud && r.fd && (!$('col').value || r.col === $('col').value)), A = F.filter(r => r.res === 'fraud_approved'), wt = c => c.reduce((a, r) => a + (r.w || 1), 0);
@@ -332,7 +404,7 @@ function drawDebt() {
   $('dcmp').hidden = C.length < 2;
   if (C.length > 1) {
     $('dcn').textContent = `ลูกค้าและโลกจำลองเดียวกัน เฉลี่ย ${C[0].seeds} ชุดสุ่ม ชุดละ ${nf(C[0].each)} ใบ นับครึ่งหลัง ในวงเล็บคือชุดต่ำสุดถึงสูงสุด`;
-    table('dct', ['เจ้าหน้าที่', 'หนี้เสีย', 'ทุจริตหลุด', 'เงินสูญ', 'สุจริตถูกสงสัยผิด', 'สุจริตถูกปฏิเสธทุกเหตุ', 'กำไรต่อใบ (บาท)'], C.map(r => [OFFICER[r.who] || r.who, range(r), p1(r.customer_win_rate), p1(r.credit_loss_rate), p1(r.false_alarm_rate), p1(r.false_reject_rate), baht(r.profit_thb_per_case)]));
+    table('dct', ['เจ้าหน้าที่', 'หนี้เสีย', 'ทุจริตหลุด', 'เงินสูญ', 'สุจริตถูกสงสัยผิด', 'สุจริตถูกปฏิเสธทุกเหตุ', 'กำไรต่อใบ (บาท)'], C.map(r => [officer(r), range(r), p1(r.customer_win_rate), p1(r.credit_loss_rate), p1(r.false_alarm_rate), p1(r.false_reject_rate), baht(r.profit_thb_per_case)]));
   }
   $('dscn').hidden = !S.length;
   if (S.length) {
@@ -518,12 +590,13 @@ function pickRule(id) { selRule = selRule === id ? null : id; if (selRule) { sel
 /* ---------- กราฟเส้น ---------- */
 let B = [];
 /* กราฟเส้นแกนเดียว: pts = [{ z: เลขรอบ, v: [ค่าของแต่ละเส้น] }] */
-function lines(s, pts, colors, max, fmt, tipText, min = 0, shade = null) {
+function lines(s, pts, colors, max, fmt, tipText, min = 0, shade = null, goal = null) {
   const w = s.clientWidth, h = 270, l = 44, r = 14, t = 12, b = 30, n = pts.length;
   const X = i => n < 2 ? (l + w - r) / 2 : l + (w - l - r) * i / (n - 1), Y = p => t + (h - t - b) * (1 - (p - min) / (max - min));
   let o = [0, .25, .5, .75, 1].map(q => min + q * (max - min)).map(p => `<line x1="${l}" x2="${w - r}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${l - 8}" y="${Y(p) + 4}" text-anchor="end">${fmt(p)}</text>`).join('');
   if (n) o += (n > 1 ? [0, n - 1] : [0]).map(i => `<text x="${X(i)}" y="${h - 8}" text-anchor="${i ? 'end' : n > 1 ? 'start' : 'middle'}">รอบ ${nf(pts[i].z)}</text>`).join('');
   if (shade && n > 1) { const st = X(1) - X(0); o = pts.map((q, i) => shade(q) ? `<rect x="${Math.max(l, X(i) - st / 2)}" y="${t}" width="${Math.min(w - r, X(i) + st / 2) - Math.max(l, X(i) - st / 2) + .5}" height="${h - b - t}" fill="var(--plane)"/>` : '').join('') + o; }
+  if (goal != null) o += `<line x1="${l}" x2="${w - r}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="var(--dim)" stroke-width="1.5" stroke-dasharray="6 5"/>`;
   colors.forEach((c, j) => {
     const p = pts.map((q, i) => [X(i), q.v[j]]).filter(q => q[1] != null);
     if (p.length) o += `<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" points="${p.map(q => q[0].toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')}"/><circle cx="${p.at(-1)[0]}" cy="${Y(p.at(-1)[1])}" r="5" fill="${c}" stroke="var(--bg)" stroke-width="2"/>`;
@@ -588,9 +661,10 @@ function drawCases() {
 
 /* ---------- เริ่มทำงาน ---------- */
 $('col').insertAdjacentHTML('beforeend', COLS.map(c => `<option value="${c}">${TH[c]}</option>`).join(''));
+$('rgpick').onchange = drawRings;
 for (const i of ['win', 'col', 'min', 'phi', 'by', 'side2', 'pby']) $(i).onchange = draw;
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'อัปเดตต่อ' : 'พักหน้าจอ'; $('pause').setAttribute('aria-pressed', paused); chrome(); };
-const ro = new ResizeObserver(() => { if (rows.length && !$('live').hidden) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawHistory(); drawWr(); drawPoints(); drawProgress(); drawDebt(); drawPaths(); } });
+const ro = new ResizeObserver(() => { if (rows.length && !$('live').hidden) { if (Math.max(760, svg.clientWidth) !== W) layout(); drawHistory(); drawWr(); drawPoints(); drawProgress(); drawDebt(); drawPaths(); drawKpi(); drawRings(); } });
 ro.observe($('wr')); ro.observe(svg);
 
 /* ---------- เมนูรายงาน (ไม่มีไฟล์รายงานก็ไม่แสดงเมนู) ---------- */

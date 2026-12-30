@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA_SQL = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 5  # PRAGMA user_version
+SCHEMA_VERSION = 6  # PRAGMA user_version
 BKK = timezone(timedelta(hours=7))
 HIDDEN_PREFIXES = ("truth_", "kn_", "post_")
 # Keys that must never appear in a record the officer can see.
@@ -50,6 +50,8 @@ APPLICATION = {
     "economy.phase": "economy_phase", "economy.recession": "recession",
     "economy.income_index": "income_index", "economy.cost_index": "cost_index",
     "economy.fuel_index": "fuel_index", "economy.aid_per_adult": "aid_per_adult",
+    "referral.type": "referral_type", "referral.referrer_id": "referrer_id",
+    "collateral.holding.months_held": "months_held", "collateral.holding.acquired_from": "acquired_from",
 }
 DOCUMENT = {
     "document_id": "document_id", "doc_type": "doc_type", "issuer": "issuer",
@@ -82,28 +84,33 @@ TRUTH = {
     "true_owner": "true_owner", "true_lien": "true_lien", "tactics": "tactics",
     "true_monthly_expenses": "true_monthly_expenses", "true_household_aid": "true_household_aid",
     "true_income_shock": "true_income_shock", "true_financial_pressure": "true_financial_pressure",
+    "true_ring_id": "true_ring_id", "true_transfer_status": "true_transfer_status",
+    "true_altered_documents": "true_altered_documents",
 }
 REPAYMENT = {k: k for k in ("application_id", "statuses", "months_paid", "defaulted", "default_month",
-                            "outstanding_thb", "recovered_thb", "known_at")}
+                            "outstanding_thb", "recovered_thb", "known_at", "collateral_outcome")}
 FALSIFICATION = {
     "item": "item", "is_document": "is_document", "method": "method", "fraud_type": "fraud_type",
     "declared": "declared", "actual": "actual", "certain": "certain", "gap": "gap",
     "detection": "detection_json", "signals": "signals_json", "summary_th": "summary_th",
 }
 JSON_COLUMNS = {"collateral_attributes", "fields_json", "findings_json", "requested_checks",
-                "requested_documents", "top_features", "tactics"}
+                "requested_documents", "top_features", "tactics", "true_altered_documents"}
 OUTCOME = {k: k for k in ("eligible_on_truth", "would_default", "default_type", "defaulted",
                           "credit_loss_thb", "kept_thb", "profit_thb")}
 # Columns added after 0.1, by table: older files may hold these values in extra_json.
 LATER_COLUMNS = {
     "obs_application": ("household_size", "declared_monthly_expenses", "months_at_address", "economy_phase",
-                        "recession", "income_index", "cost_index", "fuel_index", "aid_per_adult"),
+                        "recession", "income_index", "cost_index", "fuel_index", "aid_per_adult",
+                        "referral_type", "referrer_id", "months_held", "acquired_from"),
+    "post_repayment": ("collateral_outcome",),
     "obs_decision": ("requested_documents", "cash_surplus_ratio"),
     "truth_label": ("tactics", "true_monthly_expenses", "true_household_aid", "true_income_shock",
-                    "true_financial_pressure"),
+                    "true_financial_pressure", "true_ring_id", "true_transfer_status", "true_altered_documents"),
     "truth_outcome": tuple(OUTCOME),
 }
-MAPPINGS = {"obs_application": APPLICATION, "obs_decision": DECISION, "truth_label": TRUTH, "truth_outcome": OUTCOME}
+MAPPINGS = {"obs_application": APPLICATION, "obs_decision": DECISION, "truth_label": TRUTH, "truth_outcome": OUTCOME,
+            "post_repayment": REPAYMENT}
 # Consumed elsewhere or constant, so not repeated in extra_json.
 HANDLED = {"schema_version", "documents", "reasons", "fraud_types", "manipulations"}
 

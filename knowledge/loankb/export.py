@@ -11,16 +11,21 @@ import os
 from datetime import datetime
 
 CHECKS = ("credit_bureau", "internal_duplicate_search", "registry_lookup", "identity_check",
-          "employer_callback", "income_crosscheck", "second_appraisal", "field_visit")
+          "employer_callback", "income_crosscheck", "second_appraisal", "field_visit",
+          "previous_owner_check")
 DOC_TYPES = ("national_id_card", "house_registration", "salary_slip", "bank_statement", "income_certificate",
              "business_registration", "vehicle_registration", "title_deed", "collateral_photo")
 FRAUD_TYPES = ("income_inflation", "occupation_fabrication", "document_forgery", "collateral_overvaluation",
                "condition_misrepresentation", "double_pledge", "ownership_fraud", "identity_misuse",
                "nominee_borrower", "debt_concealment",
                "loan_stacking", "appraiser_collusion", "employer_collusion", "staged_income",
-               "strategic_default")
+               "strategic_default", "vehicle_ring")
 MATCH_KINDS = ("collateral", "person", "contact")
 NOT_RUN = "not_run"
+
+
+def as_int(value):
+    return None if value is None else int(value)
 
 
 def ratio(a, b):
@@ -59,6 +64,14 @@ def flat_row(con, seq_row):
     def finding(check, name):
         return latest[check][2].get(name) if check in latest else None
 
+    def owner_matches():
+        """None in a finished lookup means the transfer is still pending, which is not a mismatch."""
+        found = latest["registry_lookup"][2] if "registry_lookup" in latest else {}
+        if "owner_matches" not in found:
+            return None
+        return {True: "yes", False: "no", None: "pending"}[found["owner_matches"]]
+
+    transfer_days = finding("registry_lookup", "last_transfer_days")
     submitted = datetime.fromisoformat(a["submitted_at"])
     attrs = json.loads(a["collateral_attributes"] or "{}")
     income, amount = a["declared_monthly_income"], a["requested_amount"]
@@ -82,7 +95,7 @@ def flat_row(con, seq_row):
         "id_is_sample": seq_row["is_sample"], "id_submitted_at": a["submitted_at"],
         "id_split_group": f"{key[0]}|{truth['case_id'] or key[1]}",
         "id_applicant": a["applicant_id"], "id_collateral": a["collateral_id"],
-        "id_appraiser": a["appraiser_id"], "id_officer": a["officer_id"],
+        "id_referrer": a["referrer_id"], "id_appraiser": a["appraiser_id"], "id_officer": a["officer_id"],
         "w_sample": truth["sample_weight"],
         "x_app_collateral_type": a["collateral_type"], "x_app_branch": a["branch_id"],
         "x_app_channel": a["channel"], "x_app_occupation": a["occupation"], "x_app_age": a["age"],
@@ -100,6 +113,8 @@ def flat_row(con, seq_row):
         "x_app_economy_phase": a["economy_phase"], "x_app_recession": a["recession"],
         "x_app_income_index": a["income_index"], "x_app_cost_index": a["cost_index"],
         "x_app_fuel_index": a["fuel_index"], "x_app_aid_per_adult": a["aid_per_adult"],
+        "x_app_referral_type": a["referral_type"], "x_app_months_held": a["months_held"],
+        "x_app_acquired_from": a["acquired_from"],
         "x_app_appraised_to_reference": ratio(a["appraised_value"], a["reference_value"]),
         "x_app_owner_differs": int(a["declared_owner_national_id"] != a["national_id"]),
         "x_app_declared_lien": a["declared_lien"],
@@ -125,6 +140,12 @@ def flat_row(con, seq_row):
             bureau_debt - a["declared_monthly_debt"]
             if bureau_debt is not None and a["declared_monthly_debt"] is not None else None,
         "x_ver_worst_overdue_days": finding("credit_bureau", "worst_overdue_days"),
+        "x_ver_owner_matches": owner_matches(), "x_ver_lien_found": as_int(finding("registry_lookup", "lien_found")),
+        "x_ver_last_transfer_days": transfer_days,
+        "x_ver_declared_holding_minus_registry_months":
+            round(a["months_held"] - transfer_days / 30.44, 1)
+            if a["months_held"] is not None and transfer_days is not None else None,
+        "x_ver_vehicle_use_matches": as_int(finding("field_visit", "vehicle_use_matches")),
         "x_ver_recent_inquiries": finding("credit_bureau", "recent_inquiries"),
         "x_ver_n_duplicate_matches": len(duplicates) if duplicates is not None else None,
         **{f"x_ver_duplicate_on_{k}": int(k in matched) if matched_on is not None else None for k in MATCH_KINDS},
@@ -143,6 +164,8 @@ def flat_row(con, seq_row):
         **{f"y_{c}": seq_row[c] for c in ("would_default", "default_type", "defaulted", "credit_loss_thb",
                                           "kept_thb", "profit_thb")},
         "y_months_paid": repaid["months_paid"] if repaid else None,
+        "y_collateral_outcome": repaid["collateral_outcome"] if repaid else None,
+        "y_ring_id": truth["true_ring_id"], "y_transfer_status": truth["true_transfer_status"],
         "y_repayment_known_at": repaid["known_at"] if repaid else None,
         "y_loss_exposure_thb": seq_row["loss_exposure_thb"],
         "y_strategy_id": truth["strategy_id"], "y_customer_agent": truth["customer_agent"],

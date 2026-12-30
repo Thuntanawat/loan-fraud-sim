@@ -13,8 +13,8 @@ import os
 import random
 
 def plans(env):
-    """Worlds where loans are repaid or not have their own plans, from customers trained there against the version 4 officer."""
-    name = "exam_plans_v3.json" if hasattr(env, "repayment") else "exam_plans.json"
+    """Worlds where loans are repaid or not have their own plans, from customers trained there against the officer of the version before."""
+    name = "exam_plans_v5.json" if "vehicle_ring" in env.fraud_types else "exam_plans_v3.json" if hasattr(env, "repayment") else "exam_plans.json"
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding="utf-8") as f:
         return json.load(f)
 

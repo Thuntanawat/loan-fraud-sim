@@ -35,10 +35,10 @@ def cuts_of(rows, most=8):
     return cuts
 
 
-def fit(rows, y, w, start, seed, trees=40, depth=3, rate=.12, sample=.5, l2=5.0, least=15):
+def fit(rows, y, w, start, seed, trees=40, depth=3, rate=.12, sample=.5, l2=5.0, least=15, cuts=8):
     """Trees that improve on the log-odds in `start`. Returns nested lists [feature, cut, below, above] or numbers."""
     rng = random.Random(seed)
-    cuts, slot, size = cuts_of(rows), {}, 0
+    cuts, slot, size = cuts_of(rows, cuts), {}, 0
     for k in sorted(cuts):
         slot[k] = size
         size += len(cuts[k]) + 1

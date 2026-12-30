@@ -24,6 +24,7 @@
 - `good_rejected` รวมคนสุจริตที่ไม่ผ่านเกณฑ์ปกติ เป็นการปฏิเสธผิดคนเมื่อ `y_eligible_on_truth` = 1
 - คอลัมน์หนี้เสียมีเฉพาะการรัน profile v3 ขึ้นไป ชุดอื่นเป็นค่าว่าง และ `y_defaulted` เป็น 0 เสมอเมื่อไม่อนุมัติ จึงควรใช้ `y_would_default` เป็นป้าย
 - `y_type_document_forgery` เป็นป้ายตามแผนของลูกค้า ในการรัน v1 ถึง v3 บางใบมีป้ายนี้ทั้งที่ไม่มีเอกสารใดเปลี่ยนจริง ให้ใช้ `y_false_items` หรือ `y_n_false_documents` แทน
+- ขบวนการเดียวกันส่งหลายใบ (`y_ring_id`) และใช้ผู้แนะนำซ้ำ (`id_referrer`) ให้เก็บทั้งขบวนการไว้ฝั่งเดียวกันเมื่อแบ่ง train/test
 - สัดส่วนทุจริตมาจากการตั้งค่าระบบจำลอง คะแนนที่ได้จึงใช้เป็นความน่าจะเป็นจริงในตลาดไม่ได้
 
 | คอลัมน์ | ความหมาย |
@@ -36,6 +37,7 @@
 | `id_split_group` | กลุ่มที่ต้องอยู่ฝั่งเดียวกันเมื่อแบ่ง train/test (ใบสมัครจากแผนเดียวกัน) |
 | `id_applicant` | รหัสผู้กู้ คนเดิมที่กลับมายื่นอาจใช้รหัสเดิม |
 | `id_collateral` | รหัสหลักประกัน ชิ้นเดิมอาจอยู่ในหลายใบ |
+| `id_referrer` | รหัสผู้แนะนำ |
 | `id_appraiser` | รหัสผู้ประเมิน |
 | `id_officer` | รหัสเจ้าหน้าที่ |
 | `w_sample` | น้ำหนักของแถว ใช้เป็น sample weight ตอนฝึกและคิดอัตรา |
@@ -65,6 +67,9 @@
 | `x_app_cost_index` | ดัชนีค่าครองชีพ |
 | `x_app_fuel_index` | ดัชนีราคาน้ำมัน |
 | `x_app_aid_per_adult` | เงินช่วยเหลือจากรัฐต่อผู้ใหญ่ (บาท) |
+| `x_app_referral_type` | ชนิดผู้แนะนำ |
+| `x_app_months_held` | ถือครองมากี่เดือนตามที่แจ้ง |
+| `x_app_acquired_from` | ได้หลักประกันมาจากไหนตามที่แจ้ง |
 | `x_app_appraised_to_reference` | ราคาประเมิน ÷ ราคากลาง (สูงกว่า 1 มาก = น่าสงสัย) |
 | `x_app_owner_differs` | 1 = เจ้าของหลักประกันที่แจ้งไม่ใช่ผู้กู้ |
 | `x_app_declared_lien` | 1 = แจ้งว่าติดภาระผูกพัน |
@@ -99,9 +104,15 @@
 | `x_ver_income_crosscheck` | ผลตรวจสอบรายได้จากแหล่งอื่น: pass, fail, inconclusive หรือ not_run |
 | `x_ver_second_appraisal` | ผลประเมินราคาครั้งที่ 2: pass, fail, inconclusive หรือ not_run |
 | `x_ver_field_visit` | ผลลงพื้นที่ดูหลักประกัน: pass, fail, inconclusive หรือ not_run |
+| `x_ver_previous_owner_check` | ผลยืนยันการขายกับเจ้าของเดิม: pass, fail, inconclusive หรือ not_run |
 | `x_ver_bureau_debt` | หนี้ตามเครดิตบูโร (บาท/เดือน) |
 | `x_ver_bureau_debt_minus_declared` | หนี้ตามบูโร − หนี้ที่แจ้ง (บาท) |
 | `x_ver_worst_overdue_days` | ค้างชำระนานสุด (วัน) |
+| `x_ver_owner_matches` | ชื่อในทะเบียนตรงกับที่แจ้ง: yes, no, pending (รอโอน ไม่ใช่ไม่ตรง) ว่าง = ไม่ทราบ |
+| `x_ver_lien_found` | 1 = ทะเบียนพบภาระผูกพัน |
+| `x_ver_last_transfer_days` | โอนครั้งล่าสุดกี่วันก่อน |
+| `x_ver_declared_holding_minus_registry_months` | เดือนที่แจ้งว่าถือครอง − เดือนนับจากการโอนในทะเบียน (บวกมาก = แจ้งนานเกินจริง) |
+| `x_ver_vehicle_use_matches` | 1 = การใช้รถตรงกับที่แจ้ง |
 | `x_ver_recent_inquiries` | จำนวนครั้งที่ยื่นกู้ที่อื่นช่วงล่าสุดตามบูโร |
 | `x_ver_n_duplicate_matches` | จำนวนใบสมัครซ้ำที่ค้นพบ ณ ตอนนั้น |
 | `x_ver_duplicate_on_collateral` | 1 = พบใบอื่นใช้หลักประกันเดียวกัน |
@@ -132,6 +143,9 @@
 | `y_kept_thb` | เงินที่ผู้กู้ได้ไป หักที่จ่ายคืนและมูลค่าที่ถูกยึด (บาท) |
 | `y_profit_thb` | กำไรของบริษัท (บาท) |
 | `y_months_paid` | จำนวนงวดที่จ่าย ว่างถ้าไม่อนุมัติ |
+| `y_collateral_outcome` | ชะตาของหลักประกันเมื่อผิดนัด: sold, missing หรือ claimed |
+| `y_ring_id` | รหัสขบวนการจัดหารถ |
+| `y_transfer_status` | สถานะการโอนจริง |
 | `y_repayment_known_at` | เวลาที่เริ่มรู้ผลการผ่อน |
 | `y_loss_exposure_thb` | วงเงินที่เสี่ยงเสียหาย (บาท) |
 | `y_strategy_id` | กลยุทธ์ของ agent ลูกค้า |
@@ -155,6 +169,7 @@
 | `y_type_employer_collusion` | 1 = นายจ้างร่วมมือออกเอกสารและยืนยันให้ |
 | `y_type_staged_income` | 1 = สร้างประวัติรายได้ล่วงหน้า |
 | `y_type_strategic_default` | 1 = กู้โดยตั้งใจจ่ายไม่กี่งวดแล้วทิ้ง |
+| `y_type_vehicle_ring` | 1 = นำรถของคนอื่นมาจำนำผ่านขบวนการ |
 
 ## ตารางในฐานข้อมูล
 
@@ -220,6 +235,10 @@
 | `cost_index` | REAL | ดัชนีค่าครองชีพ (1.0 = ช่วงปกติ) |
 | `fuel_index` | REAL | ดัชนีราคาน้ำมัน (1.0 = ช่วงปกติ) |
 | `aid_per_adult` | INTEGER | เงินช่วยเหลือจากรัฐต่อผู้ใหญ่ 1 คน (บาท) |
+| `referral_type` | TEXT | ผู้แนะนำ: none, dealer, agent หรือ customer |
+| `referrer_id` | TEXT | รหัสผู้แนะนำ |
+| `months_held` | INTEGER | ถือครองหลักประกันมากี่เดือนตามที่แจ้ง |
+| `acquired_from` | TEXT | ได้มาจาก: new, dealer, private หรือ family ตามที่แจ้ง |
 | `extra_json` | TEXT | field ที่ schema ยังไม่รู้จัก เก็บไว้ไม่ให้หาย (JSON) |
 | `ingested_at` | TEXT | เวลาจริงที่บันทึกลงฐานข้อมูล |
 
@@ -343,6 +362,9 @@ config ของการรัน
 | `true_household_aid` | INTEGER | เงินช่วยเหลือจากรัฐที่ครัวเรือนได้จริง (บาท) |
 | `true_income_shock` | INTEGER | 1 = รายได้สะดุดจริง |
 | `true_financial_pressure` | REAL | แรงกดดันทางการเงินจริง 0 ถึง 1 |
+| `true_ring_id` | TEXT | รหัสขบวนการจัดหารถ ว่าง = ไม่ใช่ขบวนการ |
+| `true_transfer_status` | TEXT | registered โอนแล้ว, pending รอทะเบียน, none ไม่มีการโอน |
+| `true_altered_documents` | TEXT | เอกสารที่ถูกแก้จริง (JSON) |
 | `n_false_items` | INTEGER | จำนวนรายการเท็จในใบนี้ ว่าง = ยังไม่ได้แยกรายละเอียด |
 | `extra_json` | TEXT | field ที่ schema ยังไม่รู้จัก เก็บไว้ไม่ให้หาย (JSON) |
 
@@ -420,6 +442,7 @@ config ของการรัน
 | `recovered_thb` | INTEGER | เงินที่ได้คืนจากหลักประกัน (บาท) |
 | `known_at` | TEXT | เวลาในโลกจำลองที่เริ่มรู้ผลนี้ |
 | `extra_json` | TEXT | field ที่ schema ยังไม่รู้จัก เก็บไว้ไม่ให้หาย (JSON) |
+| `collateral_outcome` | TEXT | เมื่อผิดนัด: sold ยึดขายได้, missing หาไม่พบ, claimed ถูกเจ้าของจริงหรือเจ้าหนี้อื่นทวงคืน |
 
 ### `kn_lesson`
 

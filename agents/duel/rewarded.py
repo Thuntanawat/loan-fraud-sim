@@ -26,6 +26,10 @@ class RewardedOfficer(RuleMakingOfficer):
         self.earned = {"blocked": 0.0, "honest": 0.0, "checks": 0.0}    # points from audited cases
         self._steps = []
 
+    def _meet(self, check):
+        super()._meet(check)
+        self.lean_to.setdefault(check, {})
+
     @staticmethod
     def _view(f, s, app):
         """The few things the choice of checks depends on."""
@@ -39,7 +43,7 @@ class RewardedOfficer(RuleMakingOfficer):
         if self._first_look(vers):
             self._steps = []
         late = sum(v["check_type"] == "internal_duplicate_search" for v in vers) == 1
-        open_ = [k for k in CHECKS if k not in done or done[k] == "inconclusive"
+        open_ = [k for k in self.checks if k not in done or done[k] == "inconclusive"
                  or (k == "internal_duplicate_search" and late and done[k] == "pass")]
         left = self.cfg["max_extra_checks"] - self.extra(vers)
         if left <= 0 or not open_:
@@ -63,7 +67,7 @@ class RewardedOfficer(RuleMakingOfficer):
 
     def _demanded(self, vers, f, picks):
         done = {v["check_type"] for v in vers}
-        need = [k for r in self.live("active") if fires(r, f) for k in CHECKS
+        need = [k for r in self.live("active") if fires(r, f) for k in self.checks
                 if k not in done and k not in picks and any(c[0] == "pass:" + k and c[1] == "<" for c in r["if"])]
         room = self.cfg["max_extra_checks"] + self.cfg["rule_extra_checks"] - self.extra(vers) - len(picks)
         return picks + list(dict.fromkeys(need))[:max(0, room)]
@@ -104,7 +108,7 @@ class RewardedOfficer(RuleMakingOfficer):
         if honest < 100:
             return
         used = sum(w for _, fraud, ok, rule, hit, w in self.buf if ok and not fraud and hit and not rule)
-        allowed, points, best, th = honest * c["max_false_alarm_rate"] * .8, 0.0, 0.0, 1.0
+        allowed, points, best, th = honest * c["max_false_alarm_rate"] * c["limit_used"], 0.0, 0.0, 1.0
         for s, fraud, ok, rule, hit, w in sorted((r for r in self.buf if not r[3] and not r[4]), reverse=True):
             if ok and not fraud:
                 used += w
@@ -122,4 +126,4 @@ class RewardedOfficer(RuleMakingOfficer):
 
     def restore(self, s):
         super().restore(s)
-        self.lean_to, self.expect, self.earned = s["lean_to"], s["expect"], s["earned"]
+        self.lean_to, self.expect, self.earned = {**self.lean_to, **s["lean_to"]}, s["expect"], s["earned"]

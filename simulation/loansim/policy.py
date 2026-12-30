@@ -149,9 +149,25 @@ def assess(application, verifications, cfg):
         ("employer_callback", "employed", False, "EMPLOYMENT_NOT_CONFIRMED"),
         ("field_visit", "collateral_seen", False, "COLLATERAL_NOT_SEEN"),
         ("field_visit", "borrower_is_user", False, "BORROWER_NOT_USER"),
+        ("previous_owner_check", "sale_confirmed", False, "PREVIOUS_OWNER_DISPUTES"),
     ):
         if finding(check, key) is bad:
             adverse.append(reason(code, "reject", key, bad))
+
+    # ที่มาของรถ (v5)
+    registry = checks.get("registry_lookup")
+    if ctype in VEHICLE_TYPES and "holding" in col:
+        moved = finding("registry_lookup", "last_transfer_days")
+        if moved is not None and moved <= s["recent_transfer_days"]:
+            signals.append(reason("RECENT_TRANSFER", "request_info", "last_transfer_days", moved,
+                                  s["recent_transfer_days"], "signals.recent_transfer_days"))
+        if registry and registry["result"] != "inconclusive" and registry["findings"]["owner_matches"] is None:
+            signals.append(reason("TRANSFER_PENDING", "request_info"))
+        if moved is not None and col["holding"]["months_held"] * 30 - moved > s["holding_gap_days"]:
+            signals.append(reason("HOLDING_MISMATCH", "request_info", "holding_gap_days",
+                                  col["holding"]["months_held"] * 30 - moved, s["holding_gap_days"], "signals.holding_gap_days"))
+        if finding("field_visit", "vehicle_use_matches") is False:
+            signals.append(reason("VEHICLE_USE_MISMATCH", "request_info"))
 
     extra = {}
     if "declared_monthly_expenses" in person:   # v3: เงินเหลือหลังค่าครองชีพและหนี้ทั้งหมด เทียบรายได้

@@ -9,11 +9,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from loansim import BaselineOfficer, LoanSim, assess, describe_falsification, fraud_types, load_config, process_application, run_batch
-from loansim.codes import CHECK_TYPES, COLLATERAL_TYPES, FRAUD_TYPES, FRAUD_TYPES_V2, FRAUD_TYPES_V3, MESSAGES
+from loansim.codes import CHECK_TYPES, COLLATERAL_TYPES, FRAUD_TYPES, FRAUD_TYPES_V2, FRAUD_TYPES_V3, FRAUD_TYPES_V5, MESSAGES
 from loansim.finance import installment, irr
 
 
-@pytest.fixture(scope="module", params=[None, "v2", "v2_1", "v3", "v4"])
+@pytest.fixture(scope="module", params=[None, "v2", "v2_1", "v3", "v4", "v5"])
 def batch(request):
     data = run_batch(1500, 0.4, BaselineOfficer, load_config(profile=request.param), seed=3)
     data["fraud_types"] = fraud_types(load_config(profile=request.param))
@@ -46,7 +46,7 @@ def test_batch_covers_everything(batch):
 
 def test_officer_side_has_no_truth(batch):
     text = json.dumps([batch[k] for k in ("applications", "documents_added", "verifications", "decisions", "repayments")])
-    for word in ("is_fraud", "fraud_types", "manipulations", "strategy_id", "case_id", "true_", "CASE-", "tactics", "default_type", "would_default", *FRAUD_TYPES, *FRAUD_TYPES_V2, *FRAUD_TYPES_V3):
+    for word in ("is_fraud", "fraud_types", "manipulations", "strategy_id", "case_id", "true_", "CASE-", "tactics", "default_type", "would_default", *FRAUD_TYPES, *FRAUD_TYPES_V2, *FRAUD_TYPES_V3, *FRAUD_TYPES_V5, "RING-"):
         assert word not in text, word
 
 
@@ -153,7 +153,7 @@ def test_assess_reports_policy_without_fraud_verdict():
     assert set(a) == {"metrics", "policy_failures", "signals", "adverse", "missing_documents"}
 
 
-@pytest.mark.parametrize("profile", [None, "v2", "v2_1", "v3", "v4"])
+@pytest.mark.parametrize("profile", [None, "v2", "v2_1", "v3", "v4", "v5"])
 def test_checkpoint_resumes_exactly(profile):
     cfg = load_config(profile=profile)
     cfg["world"]["retention"] = 200     # ให้มีการลืมใบเก่าทั้งก่อนและหลัง checkpoint
@@ -422,7 +422,7 @@ def describe(sim, manipulations, checks=()):
 def test_every_fraud_application_is_explained():
     """ทุกใบทุจริตต้องบอกได้ว่าอะไรเท็จ และทุกกลโกงต้องมีรายการของตัวเอง"""
     from loansim.falsification import GAPS, ITEMS, METHODS
-    for profile in ("v2_1", "v3"):
+    for profile in ("v2_1", "v3", "v5"):
         cfg, seen = load_config(profile=profile), set()
         sim = LoanSim(cfg, 1)
         for kind in fraud_types(cfg):
@@ -480,3 +480,111 @@ def test_v4_forgery_always_names_a_document_and_leaves_a_trace(other):
             assert any(i["is_document"] for i in describe_falsification(app, truth, [], sim.cfg))
     if tamper:
         assert sum(tamper) / len(tamper) > 0.17 + 0.12
+
+
+# ---------- v5: ขบวนการจัดหารถมาหลอกจำนำ ----------
+
+VEHICLES = COLLATERAL_TYPES[:5]
+
+
+def ring_apps(sim, n, intensity=0.6, extra=(), **kw):
+    out = []
+    for _ in range(n):
+        apps, truths = sim.fraud_applications(plan("vehicle_ring", intensity) + list(extra), **kw)
+        out += zip(apps, truths)
+    return out
+
+
+def test_ring_is_v5_vehicles_only():
+    old = LoanSim(load_config(profile="v4"))
+    with pytest.raises(ValueError):
+        old.fraud_applications(plan("vehicle_ring"))
+    with pytest.raises(ValueError):
+        old.verify(old.honest_application()[0]["application_id"], "previous_owner_check")
+    sim = LoanSim(load_config(profile="v5"))
+    with pytest.raises(ValueError):
+        sim.fraud_applications(plan("vehicle_ring"), collateral_type="land")
+    for app, truth in ring_apps(sim, 200):
+        assert app["collateral"]["type"] in VEHICLES and truth["true_owner"] is False and truth["true_ring_id"]
+
+
+def test_ring_traces_overlap_with_honest_people():
+    """ทุกร่องรอยต้องพบในคนสุจริตด้วย และพบในขบวนการบ่อยกว่า แต่ไม่ครบทุกใบ"""
+    sim = LoanSim(load_config(profile="v5"), 4)
+    honest = [sim.honest_application() for _ in range(3000)]
+    honest = [x for x in honest if x[0]["collateral"]["type"] in VEHICLES]
+    codes = ("RECENT_TRANSFER", "TRANSFER_PENDING", "HOLDING_MISMATCH", "VEHICLE_USE_MISMATCH", "SHARED_CONTACT",
+             "DUPLICATE_COLLATERAL", "PREVIOUS_OWNER_DISPUTES")
+
+    def rates(cases):
+        seen = dict.fromkeys(codes, 0)
+        for app, _ in cases:
+            checks = [sim.verify(app["application_id"], c, 3) for c in
+                      ("registry_lookup", "internal_duplicate_search", "field_visit", "previous_owner_check")]
+            a = assess(app, checks, sim.cfg)
+            for code in {r["code"] for r in a["signals"] + a["adverse"]} & set(codes):
+                seen[code] += 1
+        return {c: n / len(cases) for c, n in seen.items()}
+    good, bad = rates(honest), rates(ring_apps(sim, 800))
+    for c in codes:
+        assert 0.005 < good[c] < bad[c] < 0.75, (c, good[c], bad[c])
+
+
+def test_better_prepared_ring_reuses_more_and_shows_less():
+    sim = LoanSim(load_config(profile="v5"), 5)
+    def stats(intensity, **kw):
+        cases = ring_apps(sim, 700, intensity, **kw)
+        dispute = sum(sim.verify(a["application_id"], "previous_owner_check")["findings"].get("sale_confirmed") is False for a, _ in cases)
+        phones, cars = {a["applicant"]["phone_hash"] for a, _ in cases}, {a["collateral"]["registration_no"] for a, _ in cases}
+        return dispute, len(cases) - len(phones), len(cases) - len(cars)
+    low, high, alone = stats(0.1), stats(1.0), stats(1.0, tactics={"avoid_ring": True})
+    assert high[0] < low[0] and high[1] > low[1] and high[2] > low[2]
+    assert alone[1:] == (0, 0)
+
+
+def test_rings_are_replaced_and_their_referrers_have_honest_customers():
+    sim = LoanSim(load_config(profile="v5"), 6)
+    honest = {sim.honest_application()[0]["referral"]["referrer_id"] for _ in range(3000)}
+    cases = ring_apps(sim, 600, 1.0)
+    rings = [t["true_ring_id"] for _, t in cases]
+    assert len(set(rings)) > 10 and max(rings.count(r) for r in set(rings)) <= 40
+    assert {a["referral"]["referrer_id"] for a, _ in cases} <= honest | {None}
+
+
+def test_pending_transfer_is_unknown_not_mismatch():
+    sim = LoanSim(load_config(profile="v5"), 7)
+    states = set()
+    for app, truth in [sim.honest_application() for _ in range(2500)] + ring_apps(sim, 200):
+        v = sim.verify(app["application_id"], "registry_lookup")
+        if v["result"] == "inconclusive":
+            continue
+        pending = truth["true_transfer_status"] == "pending"
+        assert (v["findings"]["owner_matches"] is None) == pending == (v["findings"]["last_transfer_days"] is None)
+        assert "OWNER_MISMATCH" not in {r["code"] for r in assess(app, [v], sim.cfg)["adverse"]} or not pending
+        states.add((truth["is_fraud"], truth["true_transfer_status"]))
+    assert {(False, "pending"), (False, "registered"), (True, "pending"), (True, "registered"), (True, "none")} == states
+
+
+def test_ring_loans_are_mostly_lost():
+    sim = LoanSim(load_config(profile="v5"), 8)
+    results = [sim.repay(a["application_id"])[0] for a, _ in ring_apps(sim, 500)]
+    lost = [r for r in results if r["defaulted"]]
+    assert len(lost) > 0.75 * len(results)
+    assert {r["collateral_outcome"] for r in lost} == {"sold", "missing", "claimed"}
+    assert sum(r["recovered_thb"] == 0 for r in lost) > 0.8 * len(lost)
+    assert all(r["collateral_outcome"] is None for r in results if not r["defaulted"])
+
+
+def test_ring_plans_combine_with_every_other_type():
+    cfg = load_config(profile="v5")
+    sim = LoanSim(cfg, 9)
+    for other in fraud_types(cfg):
+        if other == "vehicle_ring":
+            continue
+        for app, truth in ring_apps(sim, 25, 0.5, plan(other, 0.7)):
+            assert app["collateral"]["type"] in VEHICLES or other == "loan_stacking"
+            items = describe_falsification(app, truth, [], cfg)
+            assert {"vehicle_ring"} <= {i["fraud_type"] for i in items}
+            for c in truth.get("true_altered_documents", ()):
+                assert (c["doc_type"], c["method"]) in {(i["item"], i["method"]) for i in items}
+            sim.repay(app["application_id"])
