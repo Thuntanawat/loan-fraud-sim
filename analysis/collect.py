@@ -25,12 +25,13 @@ def code_hash(root):
 
 
 def one(job):
-    root, out, arm, seed, cases = job
+    root, out, arm, seed, cases, extra = job
     sys.path.insert(0, str(root / "agents"))
     from duel import config
     from duel.runner import Runner
     cfg = config.merge(config.DEFAULTS, {"environment": "loansim", "record_to": "knowledge", "seed": seed,
                                          "limits": {"max_cases_per_second": 0, "max_cases": cases, "max_disk_mb": 100000}})
+    cfg = config.merge(cfg, extra)
     make = None
     if arm == "probe":
         from duel.customer import RandomCustomer
@@ -51,14 +52,17 @@ if __name__ == "__main__":
     ap.add_argument("--cases", type=int, default=100000)
     ap.add_argument("--seeds", type=int, nargs="+", default=[100, 101, 102])
     ap.add_argument("--arms", nargs="+", default=["duel", "probe"], choices=["duel", "probe"])
+    ap.add_argument("--learn-from", help="learned.json ของรอบก่อน ให้ agent เรียนต่อ")
+    ap.add_argument("--config", help='ค่าที่ต่างจากค่าเริ่มต้น เป็น JSON เช่น {"officer": {"kind": "adaptive"}}', default="{}")
     a = ap.parse_args()
+    extra = json.loads(a.config) | ({"learn_from": str(Path(a.learn_from).resolve())} if a.learn_from else {})
     root, out = a.root.resolve(), a.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     if any(out.glob("*/knowledge.db")):
         raise SystemExit(f"{out} มีผลเดิมอยู่แล้ว ใช้โฟลเดอร์ใหม่ เพื่อไม่ให้ผลของ agent คนละรุ่นปนกัน")
-    jobs = [(root, out, arm, s, a.cases) for arm in a.arms for s in a.seeds]
+    jobs = [(root, out, arm, s, a.cases, extra) for arm in a.arms for s in a.seeds]
     with Pool(min(len(jobs), os.cpu_count())) as p:
         for line in p.imap_unordered(one, jobs, chunksize=1):
             print(line, flush=True)
     (out / "manifest.json").write_text(json.dumps(
-        {"code_hash": code_hash(root), "cases": a.cases, "seeds": a.seeds, "arms": a.arms}, indent=1))
+        {"code_hash": code_hash(root), "cases": a.cases, "seeds": a.seeds, "arms": a.arms, "learn_from": bool(a.learn_from), "config": json.loads(a.config)}, indent=1))

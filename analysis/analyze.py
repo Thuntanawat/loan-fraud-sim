@@ -66,14 +66,14 @@ def repayment(d, f, h, out):
             rows.append({"dimension": name, "value": str(v), "n": len(x), "refused_as_unable": rate(x, "unable")["rate"], "bad_debt": rate(x[x.ok], "bad")["rate"]})
     table(rows, out / "repayment_dimensions.csv")
     no = h[h.unable]
-    return {"bad_debt": rate(allok, "bad"), "credit_loss_per_lent": float((allok.credit_loss_thb * allok.w).sum() / (allok.amount * allok.w).sum()),
+    return {"bad_debt": rate(allok, "bad"), "credit_loss_per_lent": float((allok.credit_loss_thb * allok.w).sum() / (allok.lent * allok.w).sum()),
             "eligible_honest_refused_as_unable": rate(h, "unable"), "of_those_would_have_repaid": 1 - rate(no, "bad")["rate"] if len(no) else None,
             "fraud_refused_as_unable": rate(f, "unable")}
 
 
 def analyse(d, out):
     f, h = d[d.is_fraud == 1], d[d.honest_ok]
-    a, b, fa, ok = f[f.ok], f[~f.ok], h[h.false_alarm], h[h.ok]
+    a, b, fa, ok = f[f.ok], f[~f.ok & ~f.declined], h[h.false_alarm], h[h.ok]
     s = {"runs": int(d.run.nunique()), "cases": len(d),
          "fraud_approved": rate(f, "ok"), "false_alarm": rate(h, "false_alarm"), "noise_reject": rate(h, "noise_reject"),
          "fraud_cases": len(f), "eligible_honest": len(h), "n_approved_fraud": len(a), "n_blocked_fraud": len(b), "n_false_alarm": len(fa),
@@ -93,11 +93,11 @@ def analyse(d, out):
         rows.append({"type": t, **rate(x, "ok"), "rate_without": rate(f[f["t_" + t].isna()], "ok")["rate"],
                      "n_alone": len(solo), "rate_alone": rate(solo, "ok")["rate"], "harmless_of_approved": share(x[x.ok], x[x.ok].harmless),
                      "blocked_for_right_reason": share(blocked, blocked.codes.map(lambda c: bool(c & set(codes))))})
-        if checks:      # ถึงด่านที่ควรจับได้แล้วเกิดอะไรขึ้น ไม่นับใบที่ตกเกณฑ์สินเชื่อไปก่อน
+        for check in [c for c in checks if "c_" + c in d]:      # ถึงด่านที่ควรจับได้แล้วเกิดอะไรขึ้น ไม่นับใบที่ตกเกณฑ์สินเชื่อไปก่อน
             y = x[~x.policy]
-            state = y["c_" + checks[0]].fillna("not_run")
+            state = y["c_" + check].fillna("not_run")
             for k in ("not_run", "pass", "inconclusive", "fail"):
-                gates.append({"type": t, "check": checks[0], "state": k, "share_of_type": share(y, state == k), **rate(y[state == k], "ok"),
+                gates.append({"type": t, "check": check, "state": k, "share_of_type": share(y, state == k), **rate(y[state == k], "ok"),
                               "share_of_approved": share(y[y.ok], state[y.ok] == k)})
     table(sorted(rows, key=lambda r: -(r["rate"] or 0)), out / "fraud_types.csv")
     table(gates, out / "gates.csv")
