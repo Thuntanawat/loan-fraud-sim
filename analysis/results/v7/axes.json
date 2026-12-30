@@ -1,0 +1,62 @@
+{
+ "runs": 4,
+ "cases": 99504,
+ "fraud_approved": {
+  "n": 49757,
+  "rate": 0.14002049962819302,
+  "low": 0.13508927850044436,
+  "high": 0.1447808764940239
+ },
+ "false_alarm": {
+  "n": 35664,
+  "rate": 0.044694930462090623,
+  "low": 0.04236530292868321,
+  "high": 0.047581989994441354
+ },
+ "noise_reject": {
+  "n": 35664,
+  "rate": 0.017833109017496636,
+  "low": 0.015537670467247931,
+  "high": 0.018899388549193995
+ },
+ "fraud_cases": 49757,
+ "eligible_honest": 35664,
+ "n_approved_fraud": 6967,
+ "n_blocked_fraud": 42780,
+ "n_false_alarm": 1594,
+ "harmless_share_of_approved": 0.13578297689105784,
+ "loss_thb": 798412000.0,
+ "loss_thb_not_harmless": 689431000.0,
+ "blocked_by_suspicion": 0.8162692847124825,
+ "blocked_by_credit_rules_only": 0.07255726975222067,
+ "false_alarm_with_failed_check": 0.8801756587202008,
+ "fraud_share_of_cases": 0.5000502492362117,
+ "repeat_at_same_branch": {
+  "honest": 208,
+  "honest_total": 1134,
+  "fraud": 2065,
+  "fraud_total": 21173
+ },
+ "repayment": {
+  "bad_debt": {
+   "n": 38381,
+   "rate": 0.2003856074620255,
+   "low": 0.1904511515406457,
+   "high": 0.20679405520169852
+  },
+  "credit_loss_per_lent": 0.05458109595850385,
+  "eligible_honest_refused_as_unable": {
+   "n": 35664,
+   "rate": 0.14555293853746074,
+   "low": 0.1412921976302258,
+   "high": 0.14952751528627015
+  },
+  "of_those_would_have_repaid": 0.860527836640339,
+  "fraud_refused_as_unable": {
+   "n": 49757,
+   "rate": 0.09377575014570814,
+   "low": 0.08609529751228262,
+   "high": 0.10202381943866078
+  }
+ }
+}
