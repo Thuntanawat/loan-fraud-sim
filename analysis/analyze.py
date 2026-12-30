@@ -192,6 +192,28 @@ def analyse(d, out):
     return s
 
 
+def from_metrics(dbs, start, out):
+    """สิ่งที่เท็จในใบทุจริต (อะไร แบบไหน ผ่านเท่าไร) นับจาก metrics.jsonl ข้าง ๆ ฐานข้อมูล มีตั้งแต่รุ่น 6"""
+    total = {}
+    for i, db in enumerate(dbs):
+        path = Path(db).with_name("metrics.jsonl")
+        rows = [json.loads(x) for x in open(path, encoding="utf-8")] if path.exists() else []
+        for r in rows[int(len(rows) * start):]:
+            for k, v in r.get("falsified", {}).items():
+                t = total.setdefault(k, {"n": 0, "approved": 0, "gaps": Counter(), "by": {}})
+                t["n"], t["approved"] = t["n"] + v["n"], t["approved"] + v["approved"]
+                t["gaps"].update(v["gaps"])
+                b = t["by"].setdefault(i, [0, 0])
+                b[0], b[1] = b[0] + v["n"], b[1] + v["approved"]
+    if total:
+        rows = []
+        for k, t in sorted(total.items(), key=lambda x: -x[1]["approved"]):
+            by, item = [a / n for n, a in t["by"].values()], k.split("|")
+            rows.append({"item": item[0], "method": item[1], "n": t["n"], "approved": t["approved"], "rate": t["approved"] / t["n"], "low": min(by), "high": max(by),
+                         **{"approved_" + g: t["gaps"][g] / max(1, t["approved"]) for g in ("found", "checked_but_missed", "not_checked", "no_direct_check")}})
+        table(rows, out / "falsified.csv")
+
+
 def md(t, pct):
     t = t.copy()
     for c in pct:
@@ -241,6 +263,7 @@ if __name__ == "__main__":
                       "noise_reject": rate(h, "noise_reject")["rate"], "threshold": round(x.threshold.median(), 3) if x.threshold.notna().any() else None})
     trend = table(trend, a.out / "trend.csv")
     s = analyse(d[d.pos >= a.start].reset_index(drop=True), a.out)
+    from_metrics(a.db, a.start, a.out)
     report(s, trend, a.out, a.start)
     (a.out / "axes.json").write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(s, ensure_ascii=False, indent=1))

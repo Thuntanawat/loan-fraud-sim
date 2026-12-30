@@ -9,9 +9,9 @@ import pandas as pd
 POLICY = {"LTV_OVER_LIMIT", "DSR_OVER_LIMIT", "RESIDUAL_INCOME_LOW", "IRR_OVER_LEGAL_CAP", "INCOME_BELOW_MIN",
           "AGE_OUT_OF_RANGE", "JOB_TENURE_SHORT", "TERM_OVER_LIMIT", "AMOUNT_OVER_LIMIT", "COLLATERAL_TOO_OLD", "CREDIT_OVERDUE"}
 ADVERSE = {"DUPLICATE_COLLATERAL", "OWNER_MISMATCH", "LIEN_FOUND", "IDENTITY_NOT_MATCHED", "EMPLOYMENT_NOT_CONFIRMED",
-           "INCOME_NOT_SUPPORTED", "SECOND_APPRAISAL_LOW", "COLLATERAL_NOT_SEEN", "BORROWER_NOT_USER"}
+           "INCOME_NOT_SUPPORTED", "SECOND_APPRAISAL_LOW", "COLLATERAL_NOT_SEEN", "BORROWER_NOT_USER", "PREVIOUS_OWNER_DISPUTES"}
 SIGNAL = {"DOC_TAMPER_SUSPECTED", "INCOME_DOC_MISMATCH", "OWNER_DOC_MISMATCH", "APPRAISAL_GAP", "DEBT_UNDISCLOSED",
-          "DUPLICATE_PERSON", "SHARED_CONTACT"}
+          "DUPLICATE_PERSON", "SHARED_CONTACT", "RECENT_TRANSFER", "TRANSFER_PENDING", "HOLDING_MISMATCH", "VEHICLE_USE_MISMATCH"}
 UNABLE = "REPAYMENT_RISK"      # เสี่ยงไม่จ่ายหนี้ ไม่ใช่การสงสัยว่าทุจริต
 MISSING = {"DOC_MISSING", "UNRESOLVED_AFTER_MAX_ROUNDS"}
 
@@ -31,14 +31,17 @@ DETECT = {
     "appraiser_collusion": (["second_appraisal"], ["SECOND_APPRAISAL_LOW"]),
     "employer_collusion": (["income_crosscheck"], ["INCOME_NOT_SUPPORTED"]),
     "staged_income": (["income_crosscheck"], ["INCOME_NOT_SUPPORTED"]),
+    "vehicle_ring": (["previous_owner_check", "registry_lookup", "field_visit"], ["PREVIOUS_OWNER_DISPUTES", "OWNER_MISMATCH", "TRANSFER_PENDING", "RECENT_TRANSFER",
+                                                                                "HOLDING_MISMATCH", "VEHICLE_USE_MISMATCH", "BORROWER_NOT_USER", "SHARED_CONTACT"]),
     "strategic_default": ([], [UNABLE]),        # เอกสารจริงทุกใบ ไม่มีการตรวจใดเห็น
 }
 
 
 FINDINGS = [("borrower_is_user", False, "ลงพื้นที่: ผู้กู้ไม่ใช่ผู้ใช้จริง"), ("collateral_seen", False, "ลงพื้นที่: ไม่พบหลักประกัน"),
             ("owner_matches", False, "ทะเบียน: เจ้าของไม่ตรง"), ("lien_found", True, "ทะเบียน: ติดภาระ"),
-            ("identity_matches", False, "ตัวตนไม่ตรง"), ("employed", False, "ยืนยันนายจ้างไม่ได้")]
-NO_RIGHT = {"identity_misuse", "nominee_borrower", "ownership_fraud", "double_pledge", "loan_stacking", "strategic_default"}   # ไม่มีสิทธิ์กู้แบบนี้ตั้งแต่ต้น
+            ("identity_matches", False, "ตัวตนไม่ตรง"), ("employed", False, "ยืนยันนายจ้างไม่ได้"),
+            ("sale_confirmed", False, "เจ้าของเดิมไม่ยืนยันการขาย")]
+NO_RIGHT = {"identity_misuse", "nominee_borrower", "ownership_fraud", "double_pledge", "loan_stacking", "strategic_default", "vehicle_ring"}   # ไม่มีสิทธิ์กู้แบบนี้ตั้งแต่ต้น
 
 
 def load(path, start=0.0):
