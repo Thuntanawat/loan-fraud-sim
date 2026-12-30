@@ -8,7 +8,12 @@ HERE = Path(__file__).resolve().parent
 RUNS = {"v6_current": "โลก v6 เศรษฐกิจปัจจุบัน", "v6_normal": "โลก v6 เศรษฐกิจปกติ", "v6_recession": "โลก v6 เศรษฐกิจถดถอย", "v5_current": "โลก v5 เศรษฐกิจปัจจุบัน", "v5_normal": "โลก v5 เศรษฐกิจปกติ", "v5_recession": "โลก v5 เศรษฐกิจถดถอย", "v4_current": "โลก v4 เศรษฐกิจปัจจุบัน", "v4_normal": "โลก v4 เศรษฐกิจปกติ", "v4_recession": "โลก v4 เศรษฐกิจถดถอย", "v3_current": "โลก v3 เศรษฐกิจปัจจุบัน", "v3_normal": "โลก v3 เศรษฐกิจปกติ", "v3_recession": "โลก v3 เศรษฐกิจถดถอย", "v2_1": "โลก v2.1", "v2": "โลก v2"}
 
 
+VARIANTS = {"v7-lenient": "รุ่น 7 แบบผ่อนเกณฑ์กลัวไม่จ่าย", "v7-old-officer": "รุ่น 6 ในโลกจำลองของรุ่น 7"}
+
+
 def version(name):
+    if name in VARIANTS:
+        return VARIANTS[name]
     m = re.fullmatch(r"v(\d+)(?:-limit(\d+))?", name)
     return f"รุ่น {m[1]}" + (f" เพดานสงสัยผิด {int(m[2])}%" if m[2] else "") if m else name
 

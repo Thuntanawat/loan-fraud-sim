@@ -295,7 +295,7 @@ function drawSales() {
   $('sales').hidden = Q.length < 4;
   if (Q.length < 4) return;
   const fill = (id, L, R) => { $(id).innerHTML = `<thead><tr>${L.map((x, i) => `<th${i ? ' class="num"' : ''}>${esc(x)}</th>`).join('')}</tr></thead><tbody>` + R.map(c => '<tr>' + c.map((x, i) => `<td data-l="${esc(L[i])}"${i ? ' class="num"' : ''}>${esc(x)}</td>`).join('') + '</tr>').join('') + '</tbody>'; };
-  const M = [['ยอดปล่อยกู้ต่อ 1,000 ใบสมัคร (ล้านบาท)', 'lent_thb_per_case', 1, mil], ['คนสุจริตที่ได้กู้และผ่อนได้ดี', 'good_customers_served_rate', 1, p1], ['คนสุจริตที่ถูกคิดว่าทุจริต', 'false_alarm_rate', -1, p1], ['สินเชื่อที่กลายเป็นหนี้เสีย', 'default_rate', -1, p1],
+  const M = [['ยอดปล่อยกู้ต่อ 1,000 ใบสมัคร (ล้านบาท)', 'lent_thb_per_case', 1, mil], ['คนสุจริตที่ได้กู้และผ่อนได้ดี', 'good_customers_served_rate', 1, p1], ['คนสุจริตที่ถูกคิดว่าทุจริต', 'false_alarm_rate', -1, p1], ['คนสุจริตที่เข้าเกณฑ์แต่ถูกปฏิเสธทุกเหตุรวมกัน', 'false_reject_rate', -1, p1], ['สินเชื่อที่กลายเป็นหนี้เสีย', 'default_rate', -1, p1],
     ['ทุจริตที่ผ่านอนุมัติ', 'customer_win_rate', -1, p1], ['คนที่จะจ่ายครบ แต่ถูกปฏิเสธเพราะเสี่ยงไม่ชำระ', 'good_payers_refused_rate', -1, p1], ['กำไรต่อใบสมัคร (บาท)', 'profit_thb_per_case', 1, x => nf(Math.round(x))]];
   const [a, b] = (comp || []).filter(r => r.lent_thb_per_case != null).slice(-2);
   $('sac').hidden = !b; $('sanote').hidden = !b;

@@ -353,7 +353,7 @@ def read_exams(path):
     return out
 
 
-SALES = ("lent_thb_per_case", "good_customers_served_rate", "false_alarm_rate", "customer_win_rate", "profit_thb_per_case", "good_payers_refused_rate")   # ตั้งแต่รุ่น 7
+SALES = ("lent_thb_per_case", "good_customers_served_rate", "false_alarm_rate", "false_reject_rate", "customer_win_rate", "profit_thb_per_case", "good_payers_refused_rate")   # ตั้งแต่รุ่น 7
 RATES = ("customer_win_rate", "fraud_share", "false_alarm_rate", "false_reject_rate", "default_rate", "strategic_rate", "default_rate_honest", "credit_loss_rate", "profit_thb_per_case")
 
 
