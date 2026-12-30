@@ -4,7 +4,7 @@ import json, sqlite3, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from reader import FILES, false_documents, DbReader, RunReader, read_compare, read_exams, read_history, read_points
+from reader import FILES, false_documents, DbReader, RunReader, read_compare, read_exams, read_history, read_points, to_round
 
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 KB = ROOT.parent / "knowledge"
@@ -92,7 +92,7 @@ class T(unittest.TestCase):
         p = self.d / "c.json"
         base = {"officer": "a", "seeds": 4, "cases_each": 10}
         p.write_text(json.dumps([base, {**base, "scenario": "normal", "default_rate": .123456}]))
-        self.assertEqual(read_compare(p), [{"who": "a", "scene": "normal", "seeds": 4, "each": 10, "default_rate": .1235}])
+        self.assertEqual(read_compare(p), [{"who": "a", "scene": "normal", "seeds": 4, "each": 10, "default_rate": .123456}])
 
     def test_points_carry_debt_and_main_phase(self):
         p = self.d / "m.jsonl"
@@ -126,6 +126,12 @@ class T(unittest.TestCase):
         self.assertEqual(got["all"], {"n": 5, "k": 1, "lost": 1, "loss": 50})
         self.assertEqual(got["rings"][0]["links"], [["dealer", "R1", "B1", 5, 1]])
         self.assertEqual(got["referrers"], {"R1": 8})   # รวมลูกค้าสุจริตที่ผู้แนะนำคนเดียวกันส่งมา
+
+    def test_refused_offer_is_not_lent(self):
+        app = {"application_id": "A", "collateral": {"type": "car"}, "loan": {"requested_amount": 9}}
+        dec = {"decided_at": "2026-01-01T00:00:00+00:00", "approved_amount": 100}
+        got = {o: to_round(app, [], dec, {"is_fraud": True, "result": "fraud_approved", "offer_accepted": o}, CFG) for o in (None, 1, 0)}
+        self.assertEqual({o: (r["amt"], r.get("no"), "ask" in r) for o, r in got.items()}, {None: (100, None, False), 1: (100, None, False), 0: (0, 1, False)})
 
     def test_sham_transfer_is_a_genuine_document(self):
         docs = [{"doc_type": "vehicle_registration", "fields": {"owner_national_id": "1"}, "holder_national_id": "1"}]

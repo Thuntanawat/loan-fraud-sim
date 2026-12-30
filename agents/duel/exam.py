@@ -97,7 +97,7 @@ def sit(cfg, officer):
         honest = not fraud and not {"CREDIT_OVERDUE", "DOC_MISSING"} & set(rule) and env.eligible(case)
         papers.append((memo.get("s", 0.0), anyway, bool(rule), fraud, honest))
         if hasattr(env, "repayment") and not rule and hasattr(d.officer, "default"):
-            loans.append((d.officer._risk, env.repayment(case)[0]["defaulted"]))
+            loans.append((getattr(d.officer, "full_risk", d.officer._risk), env.repayment(case)[0]["defaulted"]))
         return out
     d.judge = noted
     while d.cases < cfg["exam_cases"]:

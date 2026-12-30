@@ -4,7 +4,7 @@
 Results are measured on the second half of each run, after the learning phase.
 
     python -m duel.evaluate --out FILE --scenarios normal recession recession_no_motive start_fresh [--older FILE]
-compares situations instead, with today's two agents. carry_on needs --older, the learned.json or checkpoint.json
+compares situations instead (without --scenarios, --older makes every officer carry on from the same earlier run), with today's two agents. carry_on needs --older, the learned.json or checkpoint.json
 of an earlier run, and is measured by fifths, since what was learned earlier matters most at the start.
 """
 import argparse
@@ -13,23 +13,24 @@ from multiprocessing import Pool
 
 from . import config
 from .customer import LearningCustomer, RandomCustomer
-from .engine import Duel, knowledge, kpi
+from .engine import Duel, knowledge, kpi, met
 from .inventor import InventiveCustomer
 from .motive import MotivatedCustomer
 from .officer import LearningOfficer, RuleOfficer
 from .preventive import PreventiveOfficer
 from .adaptive import AdaptiveOfficer
+from .growing import GrowingOfficer
 from .prudent import PrudentOfficer
 from .rewarded import RewardedOfficer
 from .rules import RuleMakingOfficer
 
 CUSTOMERS = {"random": RandomCustomer, "learning": LearningCustomer, "inventive": InventiveCustomer, "motivated": MotivatedCustomer}
-OFFICERS = {"fixed_rules": RuleOfficer, "learning": LearningOfficer, "rule_maker": RuleMakingOfficer, "rewarded": RewardedOfficer, "preventive": PreventiveOfficer, "prudent": PrudentOfficer, "adaptive": AdaptiveOfficer}
+OFFICERS = {"fixed_rules": RuleOfficer, "learning": LearningOfficer, "rule_maker": RuleMakingOfficer, "rewarded": RewardedOfficer, "preventive": PreventiveOfficer, "prudent": PrudentOfficer, "adaptive": AdaptiveOfficer, "growing": GrowingOfficer}
 
 SCENARIOS = {
              "adapts": {}, "never_adapts": {"officer": {"kpi": {"steer": False}}},
-             "start_fresh": {}, "carry_on": {}, "normal": {"world": "v5_normal"}, "recession": {"world": "v5_recession"},
-             "recession_no_motive": {"world": "v5_recession", "customer": {"motive": {"squeeze_weight": 0.0, "recession_weight": 0.0}}}}
+             "start_fresh": {}, "carry_on": {}, "normal": {"world": "v6_normal"}, "recession": {"world": "v6_recession"},
+             "recession_no_motive": {"world": "v6_recession", "customer": {"motive": {"squeeze_weight": 0.0, "recession_weight": 0.0}}}}
 # name: (counted, out of)
 RATES = {"customer_win_rate": ("fraud_approved", "fraud"), "fraud_approved_with_gain_rate": ("fraud_approved_gain", "fraud"),
          "false_reject_rate": ("false_reject", "honest_eligible"), "false_alarm_rate": ("false_alarm", "honest_eligible"),
@@ -39,7 +40,8 @@ RATES = {"customer_win_rate": ("fraud_approved", "fraud"), "fraud_approved_with_
 LOAN_RATES = {"default_rate": ("defaults", "loans"), "default_rate_honest": ("defaults_honest", "loans_honest"),
               "strategic_rate": ("defaults_strategic", "loans"), "good_payers_refused_rate": ("good_payers_refused", "good_payers"),
               "bad_payers_refused_rate": ("bad_payers_refused", "bad_payers"), "credit_loss_rate": ("credit_loss_thb", "lent_thb"),
-              "profit_thb_per_case": ("profit_thb", "cases"), "loans_per_case": ("loans", "cases")}
+              "profit_thb_per_case": ("profit_thb", "cases"), "loans_per_case": ("loans", "cases"),
+              "good_customers_served_rate": ("good_served", "honest"), "lent_thb_per_case": ("lent_thb", "cases"), "smaller_share": ("smaller", "loans")}
 
 
 def targets_met(rows, cfg):
@@ -48,8 +50,8 @@ def targets_met(rows, cfg):
     months = [kpi(rows[i:i + n], cfg["officer"]["kpi"]) for i in range(0, len(rows) - n + 1, n)] if rows and rows[0].get("kpi") else []
     if not months:
         return {}
-    met = [[x["value"] <= x["target"] for x in m] for m in months]
-    return {"kpi_all_met_rate": sum(map(all, met)) / len(met), **{f"kpi_{x['name']}_met_rate": sum(m[i] for m in met) / len(met) for i, x in enumerate(months[0])},
+    ok = [[met(x) for x in m] for m in months]
+    return {"kpi_all_met_rate": sum(map(all, ok)) / len(ok), **{f"kpi_{x['name']}_met_rate": sum(m[i] for m in ok) / len(ok) for i, x in enumerate(months[0])},
             **{f"kpi_{x['name']}": sum(m[i]["value"] for m in months) / len(months) for i, x in enumerate(months[0])}}
 
 
@@ -95,7 +97,7 @@ def main():
     if a.scenarios:
         pairs = [(dict(scenario=n), config.merge(cfg, SCENARIOS[n]), cfg["customer"]["kind"], cfg["officer"]["kind"], a.older if n == "carry_on" else None) for n in a.scenarios]
     else:
-        pairs = [({}, cfg, c, o, None) for c in a.customers for o in a.officers]
+        pairs = [({}, cfg, c, o, a.older) for c in a.customers for o in a.officers]
     jobs = [(c, cust, off, 100 + s, a.cases, older) for _, c, cust, off, older in pairs for s in range(a.seeds)]
     with Pool() as p:
         runs = p.map(one, jobs, chunksize=1)

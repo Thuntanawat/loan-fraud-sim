@@ -48,6 +48,12 @@
   "date": "2026-12-29"
  },
  {
+  "id": "r-agents-v7",
+  "group": "การแข่งขันของ Agent",
+  "title": "ผลแข่งขัน Agent รุ่น 7",
+  "date": "2026-12-31"
+ },
+ {
   "id": "r-agents-v6",
   "group": "การแข่งขันของ Agent",
   "title": "ผลแข่งขัน Agent รุ่น 6",
@@ -96,6 +102,12 @@
   "date": "2026-12-29"
  },
  {
+  "id": "r-simulation-runs-v6-current-seed7-n2000-falsification-report",
+  "group": "รายละเอียดการปลอม (เจ้าหน้าที่ใช้กฎตายตัว)",
+  "title": "อะไรปลอม และทำไมถึงผ่าน: โลก v6 เศรษฐกิจปัจจุบัน (v6_current-seed7-n2000)",
+  "date": "2026-12-30"
+ },
+ {
   "id": "r-simulation-runs-v5-current-seed7-n2000-r2-falsification-report",
   "group": "รายละเอียดการปลอม (เจ้าหน้าที่ใช้กฎตายตัว)",
   "title": "อะไรปลอม และทำไมถึงผ่าน: โลก v5 เศรษฐกิจปัจจุบัน (v5_current-seed7-n2000-r2)",
@@ -142,6 +154,12 @@
   "group": "รายละเอียดการปลอม (เจ้าหน้าที่ใช้กฎตายตัว)",
   "title": "อะไรปลอม และทำไมถึงผ่าน: โลก v1 (seed7-n1000-r2)",
   "date": "2026-12-29"
+ },
+ {
+  "id": "r-simulation-runs-v6-current-seed7-n2000",
+  "group": "ผลรันระบบจำลอง (เจ้าหน้าที่ใช้กฎตายตัว)",
+  "title": "โลก v6 เศรษฐกิจปัจจุบัน (v6_current-seed7-n2000)",
+  "date": "2026-12-30"
  },
  {
   "id": "r-simulation-runs-v5-current-seed7-n2000-r2",

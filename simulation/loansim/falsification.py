@@ -38,6 +38,7 @@ METHODS = {
     "sham_transfer": "เอกสารจริง แต่เป็นการโอนชื่อชั่วคราวเพื่อใช้กู้",
     "no_intent_to_repay": "ตั้งใจจ่ายไม่กี่งวดแล้วทิ้งหนี้",
 }
+ISSUER_CAN_DENY = ("figures_altered", "content_fabricated", "issuer_did_not_issue")
 DETECTION = {
     "caught": "ตรวจแล้วพบ", "missed": "ตรวจแล้วไม่พบ", "inconclusive": "ตรวจแล้วสรุปไม่ได้", "not_run": "ไม่ได้ตรวจ",
 }
@@ -81,6 +82,8 @@ def describe_falsification(application, truth, verifications, cfg, documents_add
 
     def add(item, method, fraud_type, by_checks=(), by_signals=(), declared=None, actual=None, certain=True):
         detection = {}
+        if "income_issuer_check" in cfg["checks"] and item in INCOME_DOCS and method in ISSUER_CAN_DENY:   # v6
+            by_checks = [*by_checks, "income_issuer_check"]
         for check in by_checks:
             v = checks.get(check)
             if v is None:

@@ -105,6 +105,7 @@
 | `x_ver_second_appraisal` | ผลประเมินราคาครั้งที่ 2: pass, fail, inconclusive หรือ not_run |
 | `x_ver_field_visit` | ผลลงพื้นที่ดูหลักประกัน: pass, fail, inconclusive หรือ not_run |
 | `x_ver_previous_owner_check` | ผลยืนยันการขายกับเจ้าของเดิม: pass, fail, inconclusive หรือ not_run |
+| `x_ver_income_issuer_check` | ผลยืนยันเอกสารรายได้กับผู้ออก: pass, fail, inconclusive หรือ not_run |
 | `x_ver_bureau_debt` | หนี้ตามเครดิตบูโร (บาท/เดือน) |
 | `x_ver_bureau_debt_minus_declared` | หนี้ตามบูโร − หนี้ที่แจ้ง (บาท) |
 | `x_ver_worst_overdue_days` | ค้างชำระนานสุด (วัน) |
@@ -131,6 +132,8 @@
 | `d_officer_agent` | เวอร์ชัน agent เจ้าหน้าที่ |
 | `d_fraud_score` | คะแนนที่ agent เจ้าหน้าที่ให้ |
 | `d_approved_amount` | วงเงินที่อนุมัติ (บาท) |
+| `d_approved_to_requested` | วงเงินที่อนุมัติ ÷ วงเงินที่ขอ |
+| `d_split_payment` | 1 = แบ่งจ่าย ว่าง = อนุมัติตามที่ขอหรือไม่อนุมัติ |
 | `d_decided_at` | เวลาตัดสินรอบสุดท้าย |
 | `y_is_fraud` | **ป้ายหลักสำหรับคะแนนทุจริต** 1 = ทุจริตจริง |
 | `y_result` | ผลของรอบ (4 แบบ) |
@@ -143,6 +146,9 @@
 | `y_kept_thb` | เงินที่ผู้กู้ได้ไป หักที่จ่ายคืนและมูลค่าที่ถูกยึด (บาท) |
 | `y_profit_thb` | กำไรของบริษัท (บาท) |
 | `y_months_paid` | จำนวนงวดที่จ่าย ว่างถ้าไม่อนุมัติ |
+| `y_offer_accepted` | 0 = ลูกค้าไม่รับข้อเสนอ |
+| `y_disbursed_thb` | เงินที่จ่ายจริง (บาท) |
+| `y_second_part_released` | แบ่งจ่าย: 1 = จ่ายส่วนที่ 2 แล้ว |
 | `y_collateral_outcome` | ชะตาของหลักประกันเมื่อผิดนัด: sold, missing หรือ claimed |
 | `y_ring_id` | รหัสขบวนการจัดหารถ |
 | `y_transfer_status` | สถานะการโอนจริง |
@@ -305,6 +311,7 @@
 | `top_features` | TEXT | ปัจจัยที่มีผลต่อคะแนนมากที่สุด (JSON) |
 | `requested_documents` | TEXT | เอกสารที่ขอเพิ่ม (JSON) |
 | `cash_surplus_ratio` | REAL | (รายได้ − รายจ่ายที่แจ้ง − หนี้รวมค่างวด) ÷ รายได้ |
+| `approved_terms` | TEXT | เงื่อนไขที่อนุมัติเมื่อต่างจากที่ขอ เช่น วงเงินลดลงหรือแบ่งจ่าย (JSON) |
 | `extra_json` | TEXT | field ที่ schema ยังไม่รู้จัก เก็บไว้ไม่ให้หาย (JSON) |
 
 ### `obs_decision_reason`
@@ -425,6 +432,7 @@ config ของการรัน
 | `credit_loss_thb` | INTEGER | ขาดทุนจากหนี้เสีย (บาท) |
 | `kept_thb` | INTEGER | เงินที่ผู้กู้ได้ไป หักที่จ่ายคืนและมูลค่าที่ถูกยึด (บาท) |
 | `profit_thb` | INTEGER | กำไรของบริษัทจากใบนี้ (บาท) |
+| `offer_accepted` | INTEGER | 0 = ลูกค้าไม่รับข้อเสนอ จึงไม่เกิดสินเชื่อ |
 
 ### `post_repayment`
 
@@ -443,6 +451,8 @@ config ของการรัน
 | `known_at` | TEXT | เวลาในโลกจำลองที่เริ่มรู้ผลนี้ |
 | `extra_json` | TEXT | field ที่ schema ยังไม่รู้จัก เก็บไว้ไม่ให้หาย (JSON) |
 | `collateral_outcome` | TEXT | เมื่อผิดนัด: sold ยึดขายได้, missing หาไม่พบ, claimed ถูกเจ้าของจริงหรือเจ้าหนี้อื่นทวงคืน |
+| `disbursed_thb` | INTEGER | เงินที่จ่ายให้ผู้กู้จริง (บาท) |
+| `second_part_released` | INTEGER | แบ่งจ่าย: 1 = จ่ายส่วนที่ 2 แล้ว ว่าง = ไม่ได้แบ่ง |
 
 ### `kn_lesson`
 

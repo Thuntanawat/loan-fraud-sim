@@ -1,4 +1,4 @@
--- loan-sim knowledge DB, schema 0.6 (SQLite). Prefix บอกว่าใครเห็นได้:
+-- loan-sim knowledge DB, schema 0.7 (SQLite). Prefix บอกว่าใครเห็นได้:
 --   post_  = รู้หลังอนุมัติไปแล้วหลายเดือน
 --   obs_   = รู้ได้ตอนตัดสินใจ   truth_ = เฉลยซ่อน   kn_ / v_ = สรุปหลังจบรอบ (ใช้เฉลย)
 CREATE TABLE IF NOT EXISTS run (
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS obs_decision (
   verified_monthly_income INTEGER, total_monthly_debt INTEGER, collateral_value_used INTEGER,
   requested_checks TEXT, approved_amount INTEGER,
   fraud_score REAL, score_threshold REAL, top_features TEXT, requested_documents TEXT,
-  cash_surplus_ratio REAL, extra_json TEXT,
+  cash_surplus_ratio REAL, approved_terms TEXT, extra_json TEXT,
   PRIMARY KEY (run_id, decision_id),
   FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
 );
@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS truth_outcome (
   recorded_at TEXT NOT NULL,
   eligible_on_truth INTEGER, extra_json TEXT,
   would_default INTEGER, default_type TEXT, defaulted INTEGER,
-  credit_loss_thb INTEGER, kept_thb INTEGER, profit_thb INTEGER,
+  credit_loss_thb INTEGER, kept_thb INTEGER, profit_thb INTEGER, offer_accepted INTEGER,
   UNIQUE (run_id, application_id),
   FOREIGN KEY (run_id, application_id) REFERENCES truth_label(run_id, application_id)
 );
@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS post_repayment (
   statuses TEXT NOT NULL, months_paid INTEGER NOT NULL,
   defaulted INTEGER NOT NULL CHECK (defaulted IN (0,1)), default_month INTEGER,
   outstanding_thb INTEGER, recovered_thb INTEGER, known_at TEXT NOT NULL, extra_json TEXT,
-  collateral_outcome TEXT,
+  collateral_outcome TEXT, disbursed_thb INTEGER, second_part_released INTEGER,
   PRIMARY KEY (run_id, application_id),
   FOREIGN KEY (run_id, application_id) REFERENCES obs_application(run_id, application_id)
 );
@@ -210,7 +210,8 @@ CREATE VIEW IF NOT EXISTS v_round AS
        WHERE f.run_id = o.run_id AND f.application_id = o.application_id ORDER BY position)) AS falsifications,
     a.referral_type, a.referrer_id, t.true_ring_id,
     (SELECT collateral_outcome FROM post_repayment p
-       WHERE p.run_id = o.run_id AND p.application_id = o.application_id) AS collateral_outcome
+       WHERE p.run_id = o.run_id AND p.application_id = o.application_id) AS collateral_outcome,
+    d.approved_terms, o.offer_accepted
   FROM truth_outcome o
   JOIN run r ON r.run_id = o.run_id
   JOIN obs_application a ON a.run_id = o.run_id AND a.application_id = o.application_id
@@ -246,7 +247,7 @@ CREATE VIEW IF NOT EXISTS kn_credit_result AS
     ROUND(SUM(defaulted * sample_weight) / SUM(sample_weight), 4) AS default_rate,
     SUM(credit_loss_thb * sample_weight) AS credit_loss_thb,
     SUM(profit_thb * sample_weight) AS profit_thb
-  FROM v_round WHERE decision = 'approve' AND would_default IS NOT NULL
+  FROM v_round WHERE decision = 'approve' AND would_default IS NOT NULL AND offer_accepted IS NOT 0
   GROUP BY 1, 2, 3, 4;
 
 -- รายการเท็จทีละรายการ พร้อมผลของใบสมัคร

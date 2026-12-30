@@ -47,6 +47,7 @@ def features(app, vers, metrics, cfg):
 
 INCOME_DOCS = {"salary_slip": 1.15, "income_certificate": 1.15, "bank_statement": 1.25}   # สูงกว่ารายได้จริงเกินนี้ = เกินความคลาดเคลื่อนปกติ
 ALTERED = {"figures_altered": "income_crosscheck", "issuer_did_not_issue": "employer_callback", "owner_altered": "registry_lookup", "lien_hidden": "registry_lookup"}
+ISSUER = {"figures_altered", "content_fabricated", "issuer_did_not_issue"}   # โลก v6: ถามผู้ออกเอกสารรายได้ (income_issuer_check) จับได้ด้วย
 STATE = {"pass": 1, "inconclusive": 2, "fail": 3}   # 0 = ไม่ได้ตรวจ
 
 
@@ -60,7 +61,8 @@ def false_documents(docs, truth, kinds, vers):
     def put(doc, how, check, d=None):
         score = ((d or {}).get("scan") or {}).get("tamper_score")
         old = found.get((doc, how))
-        found[doc, how] = [doc, how, seen.get(check, 0), score if not old or old[3] is None else max(old[3], score or 0)]
+        state = max(seen.get(check, 0), seen.get("income_issuer_check", 0) if how in ISSUER else 0)
+        found[doc, how] = [doc, how, state, score if not old or old[3] is None else max(old[3], score or 0)]
 
     exact = truth.get("true_altered_documents")   # ตั้งแต่โลก v4 บันทึกว่าใบไหนถูกแก้ จึงไม่ต้องอนุมาน
     if exact is None and truth.get("true_transfer_status"):   # โลก v5 ขึ้นไป ว่าง = ไม่มีใบไหนถูกแก้
@@ -98,6 +100,7 @@ def false_documents(docs, truth, kinds, vers):
 
 def to_round(app, vers, dec, out, cfg):
     m = dec.get("metrics") or {}
+    refused = out.get("offer_accepted") in (0, False) and out.get("offer_accepted") is not None   # อนุมัติแล้วแต่ลูกค้าไม่รับ จึงไม่เกิดสินเชื่อ
     # ผลตรวจที่มาหลังคำตัดสินไม่ใช่สิ่งที่เจ้าหน้าที่รู้ตอนนั้น จึงไม่นับเป็นปัจจัย
     end = datetime.fromisoformat(dec["decided_at"])
     vers = [v for v in vers if not v.get("completed_at") or datetime.fromisoformat(v["completed_at"]) <= end]
@@ -107,7 +110,8 @@ def to_round(app, vers, dec, out, cfg):
         "ltv": m.get("ltv"), "dsr": m.get("dsr"), "irr": m.get("irr"),
         "fraud": int(bool(out["is_fraud"])), "strat": sorted(out.get("fraud_types") or []),
         "res": out["result"], "win": out.get("winner"), "codes": out.get("decisive_codes") or [],
-        "loss": out.get("loss_exposure_thb") or 0, "by": dec.get("decided_by"), "amt": dec.get("approved_amount") or 0,   # วงเงินที่อนุมัติ, 0 = ไม่อนุมัติ
+        "loss": out.get("loss_exposure_thb") or 0, "by": dec.get("decided_by"), "amt": 0 if refused else dec.get("approved_amount") or 0,   # วงเงินที่อนุมัติ, 0 = ไม่อนุมัติ หรือลูกค้าไม่รับข้อเสนอ
+        **({"no": 1} if refused else {}),
         "f": features(app, vers, m, cfg),
         # วงเงินที่ขอของทุจริตที่ถูกบล็อก ใช้เทียบกับวงเงินที่หลุด
         **({"ask": app["loan"]["requested_amount"]} if out["is_fraud"] and not dec.get("approved_amount")
@@ -289,6 +293,7 @@ class DbReader:
                    "fraud_types": sorted(x[0] for x in get("fraud_type", "truth_manipulation")),
                    "truth": self.truth(get),
                    "eligible_on_truth": o["eligible_on_truth"] if "eligible_on_truth" in o.keys() else None,
+                   "offer_accepted": o["offer_accepted"] if "offer_accepted" in o.keys() else None,
                    "decisive_codes": json.loads(o["decisive_codes"]), "loss_exposure_thb": o["loss_exposure_thb"]}
             row = to_round(app, [dict(v) for v in get("check_type, result, completed_at", "obs_verification")], dec, out, self.cfg)
             if o["sample_weight"] != 1:
@@ -325,6 +330,8 @@ def read_points(path, keep=2000):
                                                      ("cl", "credit_loss_thb"), ("pr", "profit_thb"),
                                                      # คนที่จะจ่ายครบและคนที่จะเป็นหนี้เสีย กับจำนวนที่ถูกปฏิเสธเพราะเสี่ยงไม่ชำระหนี้
                                                      ("gp", "good_payers"), ("gpr", "good_payers_refused"), ("bp", "bad_payers"), ("bpr", "bad_payers_refused"),
+                                                     # สุจริตทั้งหมด, สุจริตที่ได้กู้และผ่อนดี, ข้อเสนอวงเงินต่ำลง, ไม่รับ (ตั้งแต่รุ่น 7)
+                                                     ("ho", "honest"), ("gs", "good_served"), ("om", "offers_made"), ("od", "offers_declined"),
                                                      ("ps", "pressure"), ("xb", "exam_bad_payers_found_rate")) if b in m},
                              # KPI ตั้งแต่รุ่น 6: [ชื่อ, เป้า, max หรือ min, ค่าของ 3 หน้าต่างล่าสุดรวมกัน], เจ้าหน้าที่เตือนตัวเองหรือไม่
                              **({"kp": [[k["name"], k["target"], k["direction"], k["value"]] for k in m["kpi"]], "al": bool((m.get("officer_view") or {}).get("alert"))} if m.get("kpi") else {}),
@@ -346,6 +353,7 @@ def read_exams(path):
     return out
 
 
+SALES = ("lent_thb_per_case", "good_customers_served_rate", "false_alarm_rate", "customer_win_rate", "profit_thb_per_case", "good_payers_refused_rate")   # ตั้งแต่รุ่น 7
 RATES = ("customer_win_rate", "fraud_share", "false_alarm_rate", "false_reject_rate", "default_rate", "strategic_rate", "default_rate_honest", "credit_loss_rate", "profit_thb_per_case")
 
 
@@ -353,7 +361,8 @@ def read_compare(path):
     """evaluation.json และ economy.json: ค่าเฉลี่ยทุกชุดสุ่มของแต่ละแถว เฉพาะไฟล์ที่วัดหนี้เสีย พร้อมค่าต่ำสุดและสูงสุดของอัตราหนี้เสีย"""
     d = json.loads(Path(path).read_text(encoding="utf-8"))
     return [{"who": g["officer"], "scene": g.get("scenario"), "seeds": g["seeds"], "each": g["cases_each"],
-             **{k: round(g[k], 4) for k in (*RATES, "default_rate_min", "default_rate_max", "kpi_all_met_rate", "kpi_all_met_rate_min", "kpi_all_met_rate_max") if k in g}}
+             **{k: round(g[k], 6) for k in (*RATES, "default_rate_min", "default_rate_max", "kpi_all_met_rate", "kpi_all_met_rate_min", "kpi_all_met_rate_max",
+                                      *(a + b for a in SALES for b in ("", "_min", "_max") if "lent_thb_per_case" in g)) if k in g}}
             for g in (d if isinstance(d, list) else []) if "default_rate" in g]
 
 

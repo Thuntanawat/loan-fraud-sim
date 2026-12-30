@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RUNS = {"v5_current": "โลก v5 เศรษฐกิจปัจจุบัน", "v5_normal": "โลก v5 เศรษฐกิจปกติ", "v5_recession": "โลก v5 เศรษฐกิจถดถอย", "v4_current": "โลก v4 เศรษฐกิจปัจจุบัน", "v4_normal": "โลก v4 เศรษฐกิจปกติ", "v4_recession": "โลก v4 เศรษฐกิจถดถอย", "v3_current": "โลก v3 เศรษฐกิจปัจจุบัน", "v3_normal": "โลก v3 เศรษฐกิจปกติ", "v3_recession": "โลก v3 เศรษฐกิจถดถอย", "v2_1": "โลก v2.1", "v2": "โลก v2"}
+RUNS = {"v6_current": "โลก v6 เศรษฐกิจปัจจุบัน", "v6_normal": "โลก v6 เศรษฐกิจปกติ", "v6_recession": "โลก v6 เศรษฐกิจถดถอย", "v5_current": "โลก v5 เศรษฐกิจปัจจุบัน", "v5_normal": "โลก v5 เศรษฐกิจปกติ", "v5_recession": "โลก v5 เศรษฐกิจถดถอย", "v4_current": "โลก v4 เศรษฐกิจปัจจุบัน", "v4_normal": "โลก v4 เศรษฐกิจปกติ", "v4_recession": "โลก v4 เศรษฐกิจถดถอย", "v3_current": "โลก v3 เศรษฐกิจปัจจุบัน", "v3_normal": "โลก v3 เศรษฐกิจปกติ", "v3_recession": "โลก v3 เศรษฐกิจถดถอย", "v2_1": "โลก v2.1", "v2": "โลก v2"}
 
 
 def version(name):
@@ -52,7 +52,7 @@ def words():
     return {**dict(re.findall(r"(\w+): '([^']+)'", s[0])), **dict(re.findall(r'"([A-Z_]+)": "([^"]+)"', s[1])),
             "type": "วิธี", "n": "จำนวน", "rate": "อัตราผ่าน", "low": "ต่ำสุด", "high": "สูงสุด", "rate_alone": "ผ่านเมื่อใช้วิธีเดียว",
             "credit_bureau": "เครดิตบูโร", "internal_duplicate_search": "ค้นใบสมัครซ้ำ", "registry_lookup": "ตรวจทะเบียนทรัพย์", "identity_check": "ตรวจตัวตน",
-            "employer_callback": "โทรถามนายจ้าง", "income_crosscheck": "ตรวจรายได้ไขว้", "second_appraisal": "ประเมินราคาซ้ำ", "field_visit": "ลงพื้นที่", "previous_owner_check": "สอบถามเจ้าของเดิม"}
+            "employer_callback": "โทรถามนายจ้าง", "income_crosscheck": "ตรวจรายได้ไขว้", "second_appraisal": "ประเมินราคาซ้ำ", "field_visit": "ลงพื้นที่", "previous_owner_check": "สอบถามเจ้าของเดิม", "income_issuer_check": "ถามผู้ออกเอกสารรายได้"}
 
 
 def markdown(text, tr):

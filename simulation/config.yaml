@@ -324,3 +324,18 @@ profiles:
   v5_normal:    {extends: v5, economy: {fixed_phase: normal}}
   v5_current:   {extends: v5, economy: {fixed_phase: current}}
   v5_recession: {extends: v5, economy: {fixed_phase: recession}}
+  v6:                              # v5 + ข้อเสนอวงเงินอื่น และการยืนยันเอกสารรายได้กับผู้ออก (ค่าทั้งหมด assumed)
+    extends: v5
+    world:
+      version: 6
+    checks:
+      income_issuer_check: {cost: 80, hours: 20, inconclusive: 0.15, sens: 0.85, false_fail: 0.02}
+    offers:
+      min_share: {honest: 0.60, fraud: 0.52, vehicle_ring: 0.62}   # สัดส่วนของวงเงินที่ขอที่รับได้ต่ำสุดโดยเฉลี่ย
+      min_share_sd: 0.20
+      pressure_effect: 0.15        # คนที่ลำบากรับข้อเสนอต่ำลงได้มากขึ้น
+      second_part_weight: 0.6      # เงินงวดที่สองมีค่าในสายตาผู้กู้กี่ส่วนของเงินที่ได้ทันที
+      wait_for_second: 0.5         # คนตั้งใจทิ้งหนี้กี่ส่วนที่ผ่อนต่อจนได้เงินงวดที่สองก่อน
+  v6_normal:    {extends: v6, economy: {fixed_phase: normal}}
+  v6_current:   {extends: v6, economy: {fixed_phase: current}}
+  v6_recession: {extends: v6, economy: {fixed_phase: recession}}

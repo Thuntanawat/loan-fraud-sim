@@ -292,3 +292,20 @@ def test_vehicle_ring_and_pending_transfer(db):
     db.con.execute("PRAGMA user_version = 5")
     with KnowledgeDB(db.path) as upgraded:
         assert upgraded.record_round("r", **case) is False
+
+
+def test_smaller_split_offer(db):
+    case = v3_case(defaulted=False)
+    asked = case["application"]["loan"]["requested_amount"]
+    final = case["decisions"][0]
+    final["approved_amount"] = asked // 2
+    final["approved_terms"] = {"requested_amount": asked // 2, "disbursement": {"first_amount": 1000}}
+    case["repayment"].update(disbursed_thb=1000, second_part_released=False)
+    db.record_round("r", **case)
+    assert db.record_round("r", **case) is False
+    row = next(flat_rows(db))
+    assert row["d_approved_to_requested"] == pytest.approx(0.5, abs=0.01)
+    assert (row["d_split_payment"], row["y_disbursed_thb"], row["y_second_part_released"]) == (1, 1000, 0)
+    assert db.query("SELECT n_approved FROM kn_credit_result") == [{"n_approved": 1}]
+    db.con.execute("UPDATE truth_outcome SET offer_accepted = 0")
+    assert db.query("SELECT n_approved FROM kn_credit_result") == []

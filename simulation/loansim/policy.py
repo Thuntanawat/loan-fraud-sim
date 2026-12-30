@@ -149,6 +149,7 @@ def assess(application, verifications, cfg):
         ("employer_callback", "employed", False, "EMPLOYMENT_NOT_CONFIRMED"),
         ("field_visit", "collateral_seen", False, "COLLATERAL_NOT_SEEN"),
         ("field_visit", "borrower_is_user", False, "BORROWER_NOT_USER"),
+        ("income_issuer_check", "document_confirmed", False, "INCOME_DOC_NOT_CONFIRMED"),
         ("previous_owner_check", "sale_confirmed", False, "PREVIOUS_OWNER_DISPUTES"),
     ):
         if finding(check, key) is bad:

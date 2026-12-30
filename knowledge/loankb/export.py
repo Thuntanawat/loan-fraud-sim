@@ -12,7 +12,7 @@ from datetime import datetime
 
 CHECKS = ("credit_bureau", "internal_duplicate_search", "registry_lookup", "identity_check",
           "employer_callback", "income_crosscheck", "second_appraisal", "field_visit",
-          "previous_owner_check")
+          "previous_owner_check", "income_issuer_check")
 DOC_TYPES = ("national_id_card", "house_registration", "salary_slip", "bank_statement", "income_certificate",
              "business_registration", "vehicle_registration", "title_deed", "collateral_photo")
 FRAUD_TYPES = ("income_inflation", "occupation_fabrication", "document_forgery", "collateral_overvaluation",
@@ -157,6 +157,8 @@ def flat_row(con, seq_row):
         "x_ver_cash_surplus_ratio": final["cash_surplus_ratio"],
         "d_outcome": final["outcome"], "d_rounds": seq_row["rounds"], "d_officer_agent": final["decided_by"],
         "d_fraud_score": final["fraud_score"], "d_approved_amount": final["approved_amount"],
+        "d_approved_to_requested": ratio(final["approved_amount"], amount),
+        "d_split_payment": as_int("disbursement" in json.loads(final["approved_terms"])) if final["approved_terms"] else None,
         "d_decided_at": final["decided_at"],
         "y_is_fraud": truth["is_fraud"], "y_result": seq_row["result"],
         "y_fraud_approved": int(seq_row["result"] == "fraud_approved"),
@@ -164,6 +166,9 @@ def flat_row(con, seq_row):
         **{f"y_{c}": seq_row[c] for c in ("would_default", "default_type", "defaulted", "credit_loss_thb",
                                           "kept_thb", "profit_thb")},
         "y_months_paid": repaid["months_paid"] if repaid else None,
+        "y_offer_accepted": seq_row["offer_accepted"],
+        "y_disbursed_thb": repaid["disbursed_thb"] if repaid else None,
+        "y_second_part_released": repaid["second_part_released"] if repaid else None,
         "y_collateral_outcome": repaid["collateral_outcome"] if repaid else None,
         "y_ring_id": truth["true_ring_id"], "y_transfer_status": truth["true_transfer_status"],
         "y_repayment_known_at": repaid["known_at"] if repaid else None,

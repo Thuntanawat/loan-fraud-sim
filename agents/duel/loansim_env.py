@@ -8,7 +8,7 @@ from .env import Case
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "simulation")))
 from loansim import LoanSim, assess, describe_falsification, load_config  # noqa: E402
 from loansim.codes import MESSAGES, fraud_types  # noqa: E402
-from loansim import falsification  # noqa: E402,F401
+from loansim import falsification, loan_terms  # noqa: E402,F401
 from loansim.finance import installment  # noqa: E402
 from loansim.runner import eligible_on_truth  # noqa: E402
 
@@ -43,10 +43,22 @@ class LoansimEnv:
         if "economy" in cfg:        # worlds from v3 on
             self.economy = self.sim.economy
             self.repayment = self._repayment
+        self.offers = "income_issuer_check" in cfg["checks"]        # worlds from v6 on: other terms may be offered
+        if self.offers:
+            self.accepts = self._accepts
 
-    def _repayment(self, case):
-        """What becomes of the loan if it is approved: (what the lender will see month by month, what stays hidden)."""
-        return self.sim.repay(case.app["application_id"])
+    def _repayment(self, case, loan=None):
+        """What becomes of the loan if it is approved: (what the lender will see month by month, what stays hidden).
+        `loan` = other terms than those asked for; income, setbacks and intent stay the same."""
+        return self.sim.repay(case.app["application_id"], loan) if loan else self.sim.repay(case.app["application_id"])
+
+    def _accepts(self, case, loan):
+        return self.sim.respond_to_offer(case.app["application_id"], loan) == "accept"
+
+    def quote(self, app, vers, amount):
+        """The officer's own arithmetic: the same file with a loan of `amount`, same rate and term, checked again."""
+        app = {**app, "loan": loan_terms(app, max(1000, int(amount // 1000 * 1000)))}
+        return app, self.assess(app, vers)
 
     # The simulation keeps its own seeded generator, saved by dump(); `rng` is not needed here.
     def honest(self, rng):

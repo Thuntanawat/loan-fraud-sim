@@ -28,12 +28,12 @@ THAI = {
     "again_hours": "ระยะห่างจากใบก่อนของคนเดิม (ค่าแปลง)", "again_within_hours": "คนเดิมยื่นซ้ำภายใน 5 ชั่วโมง", "again_refused": "สัดส่วนใบก่อนที่ถูกปฏิเสธ",
     "again_risk": "คะแนนเสี่ยงสูงสุดของใบก่อน", "again_clean": "ใบก่อนของคนเดิมผ่านทั้งหมด", "again_was_fraud": "คนเดิมเคยถูกตรวจพบทุจริต",
     "known_customer": "ลูกค้าเก่าที่ตรวจแล้วว่าสุจริต",
-    "contact_record": "สัดส่วนทุจริตที่เคยพบของเบอร์หรือที่อยู่นี้", "asset_record": "สัดส่วนทุจริตที่เคยพบของหลักประกันชิ้นนี้",
+    "asked_too_much": "ขอวงเงินเกินที่เกณฑ์ให้ได้ (ค่าแปลง)", "contact_record": "สัดส่วนทุจริตที่เคยพบของเบอร์หรือที่อยู่นี้", "asset_record": "สัดส่วนทุจริตที่เคยพบของหลักประกันชิ้นนี้",
     "asset_load": "จำนวนใบสมัครที่ใช้หลักประกันชิ้นนี้ช่วงหลัง", "referrer_record": "สัดส่วนทุจริตที่เคยพบของผู้แนะนำรายนี้",
     "referrer_load": "จำนวนใบสมัครจากผู้แนะนำรายนี้ช่วงหลัง", "held_short": "ถือครองรถมาไม่นาน (ค่าแปลง)", "moved_lately": "เพิ่งโอนชื่อในทะเบียน (ค่าแปลง)",
     "employer_record": "สัดส่วนทุจริตที่เคยพบของนายจ้างรายนี้", "appraiser_record": "สัดส่วนทุจริตที่เคยพบของผู้ประเมินรายนี้",
 }
-PREFIX = {"sent_by:": "ผู้แนะนำ: ", "bought_from:": "ได้รถมาจาก: ", "job:": "อาชีพ ", "asset:": "หลักประกัน ", "code:": "พบสัญญาณ ", "pass:": "ผ่านการตรวจ ", "fail:": "ไม่ผ่านการตรวจ ",
+PREFIX = {"over:": "เกินเกณฑ์: ", "sent_by:": "ผู้แนะนำ: ", "bought_from:": "ได้รถมาจาก: ", "job:": "อาชีพ ", "asset:": "หลักประกัน ", "code:": "พบสัญญาณ ", "pass:": "ผ่านการตรวจ ", "fail:": "ไม่ผ่านการตรวจ ",
           "inconclusive:": "ตรวจแล้วสรุปไม่ได้ ", "income_for_job:": "ระดับรายได้ของอาชีพ "}
 UNSCALE = {"tamper_max": 2, "tamper_mean": 4, "appraisal_over_reference": 4, "doc_income_gap": 3, "debt_share": 3, "ltv": 2, "dsr": 2,
            "hidden_debt": 8, "employer_load": .2, "contact_load": .5, "person_load": .5, "appraiser_lean": 5, "employer_record": 3, "appraiser_record": 3, "contact_record": 3, "asset_record": 3, "asset_load": .5, "referrer_record": 3, "referrer_load": .2, "again_risk": 2, "recent_inquiries": .5, "cash_surplus": 3, "income_gap": 3, "value_gap": 4}
@@ -45,7 +45,7 @@ ASSET = {"motorcycle": "มอเตอร์ไซค์", "car": "รถยน
          "land": "ที่ดิน", "housing": "ที่อยู่อาศัย"}
 CHECK = {"credit_bureau": "เครดิตบูโร", "internal_duplicate_search": "ค้นใบสมัครซ้ำ", "registry_lookup": "ทะเบียนกรรมสิทธิ์",
          "identity_check": "ยืนยันตัวตน", "employer_callback": "โทรหานายจ้าง", "income_crosscheck": "ตรวจรายได้",
-         "second_appraisal": "ประเมินซ้ำ", "field_visit": "ลงพื้นที่", "previous_owner_check": "ถามเจ้าของเดิม"}
+         "second_appraisal": "ประเมินซ้ำ", "field_visit": "ลงพื้นที่", "previous_owner_check": "ถามเจ้าของเดิม", "income_issuer_check": "ถามผู้ออกเอกสารรายได้"}
 OTHER = {"none": "ไม่มี", "dealer": "เต็นท์รถ", "agent": "นายหน้า", "customer": "ลูกค้าเดิม", "new": "ป้ายแดง", "private": "ซื้อต่อจากบุคคล", "family": "คนในครอบครัว"}
 MESSAGES = {}       # signal code -> Thai text, filled in from the simulated lender
 

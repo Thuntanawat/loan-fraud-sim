@@ -7,14 +7,15 @@ from .codes import VEHICLE_TYPES
 MONTH = timedelta(days=30)
 
 
-def simulate(app, truth, plan, economy, cfg, seed):
+def simulate(app, truth, plan, economy, cfg, seed, loan=None):
     """คืน (performance, hidden): performance เจ้าหน้าที่เห็นได้เมื่อถึง known_at, hidden คือเจตนาและกำไรขาดทุน
 
-    ผลขึ้นกับ seed และ application_id เท่านั้น เรียกซ้ำหรือสลับลำดับได้ผลเดิม
+    ผลขึ้นกับ seed, application_id และ loan เท่านั้น เรียกซ้ำหรือสลับลำดับได้ผลเดิม
+    loan = เงื่อนไขอื่นจาก finance.loan_terms (v6) รายได้ เหตุไม่คาดฝัน และเจตนาของผู้กู้ยังเหมือนเดิม จึงเทียบกันได้
     """
     c, e = cfg["repayment"], cfg["economy"]
     rng = random.Random(f"{seed}-{app['application_id']}-repay")
-    loan, start = app["loan"], datetime.fromisoformat(app["submitted_at"])
+    loan, start = loan or app["loan"], datetime.fromisoformat(app["submitted_at"])
     occupation, ctype = truth["true_occupation"], app["collateral"]["type"]
     vehicle = ctype in VEHICLE_TYPES
 
@@ -25,12 +26,22 @@ def simulate(app, truth, plan, economy, cfg, seed):
     elif plan and rng.random() < max(c["walk_away"].get(t, 0) for t in plan):
         leaves_after = rng.randint(1, 3)
 
+    split = loan.get("disbursement")
+    if split and leaves_after is not None and leaves_after < split["release_after"]:
+        # คนตั้งใจทิ้งหนี้บางส่วนยอมผ่อนต่อจนได้เงินงวดที่สองก่อน
+        if random.Random(f"{seed}-{app['application_id']}-wait").random() < cfg["offers"]["wait_for_second"]:
+            leaves_after = split["release_after"]
+
     first = economy.at(start)
     income0 = truth["true_monthly_income"] / economy.income_factor(occupation, first)
     expense0 = truth["true_monthly_expenses"] / first["cost"]
     savings = rng.expovariate(1 / c["savings_months_mean"]) * truth["true_monthly_income"]
     shock_left = 0
     balance, rate, pay = loan["requested_amount"], loan["annual_rate"] / 12, loan["monthly_installment"]
+    disbursed, released = balance, None
+    if split:
+        balance, pay, released = split["first_amount"], split["first_installment"], False
+        disbursed = balance
     months = min(loan["term_months"], c["horizon_months"])
     statuses, collected, missed, reason = "", 0, 0, None
     for m in range(1, months + 1):
@@ -60,6 +71,12 @@ def simulate(app, truth, plan, economy, cfg, seed):
         statuses += "P" if paid else "M"
         if missed == c["default_after_missed"]:
             break
+        if split and m == split["release_after"] and "M" not in statuses:
+            balance, pay, released = balance + split["second_amount"], split["second_installment"], True
+            disbursed += split["second_amount"]
+    fees = loan["upfront_fees"] if disbursed == loan["requested_amount"] else round(loan["upfront_fees"] * disbursed / loan["requested_amount"])
+    if "offers" in cfg:   # v6: ผลหลังผิดนัดไม่ขึ้นกับว่าผ่อนมากี่งวด จึงเทียบระหว่างเงื่อนไขได้
+        rng = random.Random(f"{seed}-{app['application_id']}-collect")
     defaulted = missed == c["default_after_missed"]
 
     recovered = seized = 0
@@ -91,11 +108,13 @@ def simulate(app, truth, plan, economy, cfg, seed):
         if ring and not seized and rng.random() < c["ring_missing_share"]:
             outcome = "missing"
         performance["collateral_outcome"] = outcome if defaulted else None
+    if "offers" in cfg:
+        performance.update(disbursed_thb=disbursed, second_part_released=released)
     hidden = {
         "default_type": reason if defaulted else None,
         "credit_loss_thb": round(balance) - recovered if defaulted else 0,
         # เงินที่ผู้กู้ได้สุทธิเมื่อผิดนัด หักมูลค่าหลักประกันที่ถูกยึด; ผ่อนปกติ = 0
-        "kept_thb": round(loan["requested_amount"] - loan["upfront_fees"] - collected - seized) if defaulted else 0,
-        "profit_thb": round(collected + end_value - (loan["requested_amount"] - loan["upfront_fees"])),
+        "kept_thb": round(disbursed - fees - collected - seized) if defaulted else 0,
+        "profit_thb": round(collected + end_value - (disbursed - fees)),
     }
     return performance, hidden

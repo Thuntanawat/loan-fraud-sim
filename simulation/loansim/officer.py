@@ -5,7 +5,7 @@ from .policy import assess, latest_checks, reason
 
 # สัญญาณแต่ละแบบต้องตรวจอะไรเพิ่ม
 FOLLOW_UP = {
-    "DOC_TAMPER_SUSPECTED": ("identity_check", "income_crosscheck", "employer_callback"),
+    "DOC_TAMPER_SUSPECTED": ("identity_check", "income_crosscheck", "employer_callback", "income_issuer_check"),
     "INCOME_DOC_MISMATCH": ("income_crosscheck",),
     "OWNER_DOC_MISMATCH": ("registry_lookup", "field_visit"),
     "APPRAISAL_GAP": ("second_appraisal",),
@@ -42,7 +42,7 @@ class BaselineOfficer:
         if hard:
             return result("reject", hard)
 
-        wanted = [c for sig in a["signals"] for c in FOLLOW_UP.get(sig["code"], ())]
+        wanted = [c for sig in a["signals"] for c in FOLLOW_UP.get(sig["code"], ()) if c in self.cfg["checks"]]
         reasons = list(a["signals"])
         if round_no == 1 and self.rng.random() < self.cfg["process"]["random_field_visit_rate"]:
             wanted.append("field_visit")

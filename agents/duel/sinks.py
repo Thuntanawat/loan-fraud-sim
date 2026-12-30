@@ -74,6 +74,8 @@ class KnowledgeSink:
                      attempt_no=extra["attempt"])
         outcome = {"application_id": app["application_id"], "eligible_on_truth": bool(extra["eligible"])}
         case = {"application": app, "verifications": vers, "decisions": decisions, "truth": truth, "outcome": outcome}
+        if extra.get("declined"):
+            outcome["offer_accepted"] = False
         if extra["repayment"]:
             seen, hidden = extra["repayment"]
             ok = extra["approved"]

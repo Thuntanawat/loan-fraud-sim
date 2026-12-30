@@ -23,7 +23,7 @@ FRAUD_TYPES_V5 = ("vehicle_ring",)
 TACTICS = ("ask_level", "pledge_gap_hours", "channel", "avoid_ring")
 CHANNELS = ("branch", "online")
 
-# การตรวจของทุก profile; v5 เพิ่ม previous_owner_check รายการจริงของแต่ละโลกคือ cfg["checks"]
+# การตรวจของทุก profile; v5 เพิ่ม previous_owner_check, v6 เพิ่ม income_issuer_check รายการจริงของแต่ละโลกคือ cfg["checks"]
 CHECK_TYPES = (
     "credit_bureau", "internal_duplicate_search", "registry_lookup", "identity_check",
     "employer_callback", "income_crosscheck", "second_appraisal", "field_visit",
@@ -72,6 +72,7 @@ ADVERSE_CODES = {
     "SECOND_APPRAISAL_LOW": "ผลประเมินซ้ำต่ำกว่าราคาประเมินเดิม",
     "COLLATERAL_NOT_SEEN": "ลงพื้นที่แล้วไม่พบหลักประกัน",
     "BORROWER_NOT_USER": "ผู้กู้ไม่ใช่ผู้ใช้เงินหรือผู้ใช้ทรัพย์จริง",
+    "INCOME_DOC_NOT_CONFIRMED": "ผู้ออกเอกสารรายได้ไม่ยืนยันว่าเอกสารถูกต้อง",
     "PREVIOUS_OWNER_DISPUTES": "เจ้าของเดิมไม่ยืนยันว่าขายหรือยกรถให้ผู้กู้",
 }
 

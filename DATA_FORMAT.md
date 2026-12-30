@@ -271,8 +271,15 @@
 - Ground truth: `true_ring_id` (null ถ้าไม่ใช่ขบวนการ), `true_transfer_status` (`registered` โอนแล้ว · `pending` รอทะเบียน · `none` ไม่มีการโอน)
 - Falsification: `item` `vehicle_source` · `method` `supplied_by_ring, sham_transfer`
 
+## ส่วนเพิ่มของ profile v6 (ข้อเสนอวงเงินอื่น)
+
+- การตรวจใหม่ `income_issuer_check`: `document_confirmed` · ผลตรวจขัดกับใบสมัคร `INCOME_DOC_NOT_CONFIRMED`
+- Repayment: `disbursed_thb` (เงินที่จ่ายจริง), `second_part_released` (null ถ้าไม่ได้แบ่งจ่าย)
+- เงื่อนไขกู้จาก `loan_terms` ใช้ field เดียวกับ `loan` ถ้าแบ่งจ่ายมี `disbursement`: `first_amount, second_amount, release_after, first_installment, second_installment`
+
 ## ประวัติ
 
+- 0.1 + v6 (30 ธ.ค. 2569): เพิ่มข้อเสนอวงเงินอื่นและ `income_issuer_check`; field เดิมไม่เปลี่ยน
 - 0.1 + v5 (30 ธ.ค. 2569): เพิ่ม `vehicle_ring`, `previous_owner_check` และที่มาของรถ; field เดิมไม่เปลี่ยน แต่ `owner_matches` เป็น null ได้ใน v5
 - 0.1 (29 ธ.ค. 2569): เพิ่ม `truth/falsifications.jsonl`; ไฟล์และ field เดิมไม่เปลี่ยน
 - 0.1 + v3 (29 ธ.ค. 2569): เพิ่มเศรษฐกิจ การผ่อน และ `strategic_default`; field เดิมไม่เปลี่ยน

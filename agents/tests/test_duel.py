@@ -22,6 +22,7 @@ from duel import exam, trees
 from duel.officer import LearningOfficer, RuleOfficer
 from duel.preventive import PreventiveOfficer
 from duel.adaptive import AdaptiveOfficer
+from duel.growing import GrowingOfficer
 from duel.engine import kpi
 from duel.prudent import PrudentOfficer
 from duel.rewarded import RewardedOfficer
@@ -56,7 +57,7 @@ def make_duel_customer(c):
     return m
 
 
-class SpyOfficer(AdaptiveOfficer):
+class SpyOfficer(GrowingOfficer):
     def choose_checks(self, app, *a):
         assert "is_fraud" not in json.dumps(app) and "true_" not in json.dumps(app) and "manipulations" not in json.dumps(app)
         return super().choose_checks(app, *a)
@@ -367,7 +368,33 @@ class TestDuel(unittest.TestCase):
         self.assertFalse(alert)
         self.assertLess(room, limit)            # too many good customers turned away: it eases off
         self.assertLessEqual(max(after(1, 0)[1], after(1, 1)[1]), limit)        # never above the limit people set
-        self.assertEqual([x["value"] for x in kpi([{"fraud_approved": 1, "fraud": 10, "turned_away": 0, "honest_eligible": 5, "defaults_early": 2, "loans": 4}], k)], [.1, 0, .5])
+        self.assertEqual([x["value"] for x in kpi([{"fraud_approved": 1, "fraud": 10, "false_alarm": 0, "honest_eligible": 5, "good_served": 4, "honest": 8, "defaults_early": 2, "loans": 4}], k)], [0, .5, .1, .5])
+
+    @unittest.skipUnless(HAVE_SIM, "simulation not found")
+    def test_smaller_loans_fit_the_ordinary_rules_and_old_worlds_have_none(self):
+        d, seen = Duel(cfg(environment="loansim", exam_every=0)), []
+        judge = d.judge
+
+        def noted(case, rng):
+            out = judge(case, rng)
+            seen.append((case.app["loan"], out[0]["loan"], out[2][-1], d.loan))
+            if out[2][-1]["outcome"] == "approve":
+                self.assertEqual(d.env.quote(out[0], out[1], d.loan["requested_amount"])[1]["policy_failures"], [])
+            return out
+        d.judge = noted
+        play(d, 3000)
+        cut = [(want, dec, loan) for want, kept, dec, loan in seen if dec["outcome"] == "approve" and loan["requested_amount"] < want["requested_amount"]]
+        self.assertGreater(len(cut), 50)
+        self.assertTrue(all(want == kept for want, kept, _, _ in seen))         # the file keeps what was asked for
+        for want, dec, loan in cut:
+            self.assertGreaterEqual(loan["requested_amount"], .4 * want["requested_amount"] - 1000)
+            self.assertEqual((dec["approved_amount"], dec["approved_terms"]), (loan["requested_amount"], loan))
+        n = lambda k: sum(r[k] for r in d.rows) + d.window[k]
+        self.assertEqual((n("offers_made"), n("smaller")), (len(cut), len(cut) - n("offers_declined")))
+        self.assertGreater(n("offers_declined"), 0)
+        self.assertEqual(n("loans"), sum(dec["outcome"] == "approve" for _, _, dec, _ in seen) - n("offers_declined"))
+        old = play(Duel(cfg(environment="loansim", world="v5", exam_every=0)), 1500)
+        self.assertEqual(sum(r["offers_made"] for r in old.rows), 0)
 
     def test_professional_turns_to_new_schemes_when_the_old_ones_stop_paying(self):
         c = cfg()["customer"]

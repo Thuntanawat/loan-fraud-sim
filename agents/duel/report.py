@@ -12,8 +12,9 @@ NAMES = {"income_inflation": "แจ้งรายได้เกินจร�
          "vehicle_ring": "ขบวนการให้ยืมรถมาจำนำ"}
 WAYS = {"policy": "เลือกจากที่เรียนรู้", "repeat": "ใช้แผนเดิมที่เคยผ่าน", "mutate": "ดัดแปลงแผนที่เคยผ่าน", "cross": "ผสมสองแผน", "invent": "คิดแผนใหม่"}
 CUST = {"random": "สุ่ม ไม่เรียนรู้", "learning": "รุ่น 1", "inventive": "รุ่น 3 คิดแผนใหม่ มีรางวัล", "motivated": "รุ่น 6 มิจฉาชีพและคนเดือดร้อน"}
-OFF = {"fixed_rules": "กฎคงที่", "learning": "รุ่น 1 คะแนนเสี่ยง", "rule_maker": "รุ่น 2 สร้างกฎเอง", "rewarded": "รุ่น 3 มีรางวัล", "preventive": "รุ่น 4 ป้องกันเชิงรุก", "prudent": "รุ่น 5 กันหนี้เสียด้วย", "adaptive": "รุ่น 6 ปรับตัวตาม KPI"}
-KPI = {"fraud_slipped": "ทุจริตที่ผ่านอนุมัติ", "good_turned_away": "คนสุจริตที่เข้าเกณฑ์แต่ถูกปฏิเสธ", "bad_debt_early": "สินเชื่อที่เป็นหนี้เสียใน 6 เดือน"}
+OFF = {"fixed_rules": "กฎคงที่", "learning": "รุ่น 1 คะแนนเสี่ยง", "rule_maker": "รุ่น 2 สร้างกฎเอง", "rewarded": "รุ่น 3 มีรางวัล", "preventive": "รุ่น 4 ป้องกันเชิงรุก", "prudent": "รุ่น 5 กันหนี้เสียด้วย", "adaptive": "รุ่น 6 ปรับตัวตาม KPI", "growing": "รุ่น 7 เร่งยอดอย่างระวัง"}
+KPI = {"fraud_slipped": "ทุจริตที่ผ่านอนุมัติ", "good_turned_away": "คนสุจริตที่เข้าเกณฑ์แต่ถูกปฏิเสธ",
+       "false_suspicion": "คนสุจริตที่เข้าเกณฑ์แต่ถูกคิดว่าทุจริต", "good_customers_served": "คนสุจริตที่ได้กู้และผ่อนได้ดี", "bad_debt_early": "สินเชื่อที่เป็นหนี้เสียใน 6 เดือน"}
 WHO = {"professional": "มิจฉาชีพ", "in_need": "คนทั่วไปที่เดือดร้อน"}
 PHASES = {"normal": "ปกติ", "current": "ปัจจุบัน (ของแพง)", "recession": "ถดถอย", "recovery": "ฟื้นตัว"}
 SITUATIONS = {"normal": "เศรษฐกิจปกติ", "recession": "เศรษฐกิจถดถอย", "recession_no_motive": "ถดถอย แต่ลูกค้าไม่มีแรงกดดัน",
@@ -132,7 +133,7 @@ def loans_part(rows, before, env):
 
 CHECKS = {"identity_check": "ตรวจตัวตน", "registry_lookup": "ตรวจทะเบียน", "second_appraisal": "ประเมินซ้ำ", "field_visit": "ลงพื้นที่",
           "employer_callback": "โทรถามนายจ้าง", "income_crosscheck": "ตรวจรายได้ไขว้", "credit_bureau": "เครดิตบูโร", "internal_duplicate_search": "ค้นใบซ้ำ",
-          "previous_owner_check": "ถามเจ้าของเดิม"}
+          "previous_owner_check": "ถามเจ้าของเดิม", "income_issuer_check": "ถามผู้ออกเอกสารรายได้"}
 HOW = {"not_run": "ไม่ได้ตรวจ", "missed": "ตรวจแล้วไม่พบ", "inconclusive": "สรุปไม่ได้", "caught": "พบ"}
 
 
@@ -178,14 +179,32 @@ def falsified_part(found, world):
     return b
 
 
+def book_part(rows):
+    """What the lender wants from the officer: more good customers, fewer wrongly suspected, fewer bad debts."""
+    if "good_served" not in rows[-1]:
+        return []
+    s = lambda g, k: sum(r[k] for r in g)
+    n = len(rows)
+    parts = [rows[n * i // 4:n * (i + 1) // 4] for i in range(4)] if n >= 8 else [rows]
+    line = lambda name, f: f"<tr><td>{name}</td>" + "".join(f"<td>{f(g)}</td>" for g in parts) + "</tr>"
+    share = lambda a, c: lambda g: f"{s(g, a) / max(1, s(g, c)):.1%}"
+    return ["<h2>ยอดปล่อยกู้และคุณภาพลูกค้า</h2><div class=wide><table><tr><th></th>" + "".join(f'<th>ถึงใบที่ {g[-1]["total_cases"]:,}</th>' for g in parts) + "</tr>",
+            line("ยอดปล่อยกู้ต่อ 1,000 ใบสมัคร (ล้านบาท)", lambda g: f'{s(g, "lent_thb") / s(g, "cases") / 1000:,.1f}'),
+            line("สินเชื่อต่อ 1,000 ใบสมัคร", lambda g: f'{s(g, "loans") / s(g, "cases") * 1000:,.0f}'),
+            line("คนสุจริตที่ได้กู้และผ่อนได้ดี", share("good_served", "honest")), line("คนสุจริตที่ถูกคิดว่าทุจริต", share("false_alarm", "honest_eligible")),
+            line("หนี้เสีย", share("defaults", "loans")), line("ทุจริตที่ผ่าน", share("fraud_approved", "fraud")),
+            line("เสนอวงเงินต่ำลง (ใบ)", lambda g: f'{s(g, "offers_made"):,}'), line("ลูกค้าไม่รับข้อเสนอ", share("offers_declined", "offers_made")),
+            line("หนี้เสียของวงเงินที่ลดลง", share("smaller_defaults", "smaller")), "</table></div>"]
+
+
 def kpi_part(rows, targets):
     """Every month of the run (a few windows together) against the officer's targets."""
-    from .engine import kpi
+    from .engine import kpi, met as reached
     n = targets["windows"]
     months = [(rows[i + n - 1], kpi(rows[i:i + n], targets)) for i in range(0, len(rows) - n + 1, n)] if "kpi" in rows[-1] else []
     if not months:
         return []
-    met = lambda m: all(x["value"] <= x["target"] for x in m)
+    met = lambda m: all(map(reached, m))
     later = months[len(months) // 2:]
     b = [f'<h2>KPI ของเจ้าหน้าที่: ครึ่งหลังผ่านครบทุกข้อ {sum(met(m) for _, m in later)} จาก {len(later)} เดือน</h2>'
          '<p class="dim">หนึ่งเดือนคือราว 3,000 ใบสมัคร ตัวเลขนี้ใช้เฉลยเพื่อรายงาน เจ้าหน้าที่ประเมินตัวเองได้จากผลตรวจย้อนหลังเท่านั้น · เป้าเป็นค่าที่ตั้งขึ้นเอง ปรับได้</p>'
@@ -193,7 +212,7 @@ def kpi_part(rows, targets):
     first = months[:len(months) // 2] or months
     for i, x in enumerate(months[0][1]):
         avg = lambda g: sum(m[i]["value"] for _, m in g) / len(g)
-        b.append(f'<tr><td>{KPI[x["name"]]}</td><td>ไม่เกิน {x["target"]:.0%}</td><td>{avg(first):.1%}</td><td>{avg(later):.1%}</td><td>{sum(m[i]["value"] <= x["target"] for _, m in later)} จาก {len(later)}</td></tr>')
+        b.append(f'<tr><td>{KPI[x["name"]]}</td><td>{"ไม่เกิน" if x["direction"] == "max" else "อย่างน้อย"} {x["target"]:.0%}</td><td>{avg(first):.1%}</td><td>{avg(later):.1%}</td><td>{sum(reached(m[i]) for _, m in later)} จาก {len(later)}</td></tr>')
     b.append("</table></div>")
     return b
 
@@ -236,7 +255,9 @@ def write_report(state):
         raise SystemExit("not enough finished windows yet")
     with open(os.path.join(state, "checkpoint.json"), encoding="utf-8") as f:
         saved = json.load(f)
-    limit, env, pts = saved["config"]["officer"]["max_false_alarm_rate"], saved["duel"]["env"], None
+    boss = saved["config"]["officer"]
+    if boss["kind"] == "growing": boss = {**boss, **boss["growth"]}
+    limit, env, pts = boss["max_false_alarm_rate"], saved["duel"]["env"], None
     types = list(rows[-1]["customer_uses"])
     pts = group(rows, types)
     tail = rows[len(rows) // 2:]
@@ -261,7 +282,7 @@ def write_report(state):
         f'<p class="dim">ข้อสอบชุดเดิมทุกครั้ง {sat[0]["exam_fraud"]:,} ใบทุจริตจากลูกค้าที่ฝึกในการรันอื่น และคนสุจริตที่คุณสมบัติครบ {sat[0]["exam_honest_eligible"]:,} คน เจ้าหน้าที่ไม่ได้เรียนจากข้อสอบ ทุกครั้งวัดที่ความเข้มเท่ากัน คือสงสัยคนสุจริตผิด 8%</p>'
         + exam_chart([([(r["total_cases"], r["exam_fraud_blocked_rate"]) for r in sat], 1, "")]) + '<p class="dim">แกนตั้ง: ใบทุจริตที่กันได้ · แกนนอน: จำนวนใบสมัครสะสมในการรัน</p>')
     if "kpi" in saved["config"]["officer"]:
-        b += kpi_part(rows, saved["config"]["officer"]["kpi"])
+        b += book_part(rows) + kpi_part(rows, saved["config"]["officer"]["kpi"])
     if any(r.get("loans") for r in rows):
         b += loans_part(rows, saved["duel"].get("before"), env)
     debt = [r for r in rows if "exam_bad_payers_found_rate" in r]
@@ -310,10 +331,10 @@ def write_report(state):
                      f'<td>{r["false_alarm_rate"]:.1%}</td><td>{r["illicit_thb_per_attempt"]:,.0f}</td><td>{r["check_cost_thb_per_case"]:,.0f}</td></tr>')
         b.append("</table></div>")
         if "default_rate" in table[0]:
-            b.append("<div class=wide><table><tr><th>เจ้าหน้าที่</th><th>สินเชื่อที่เป็นหนี้เสีย</th><th>คนสุจริตที่เป็นหนี้เสีย</th><th>เงินที่สูญต่อเงินปล่อยกู้</th><th>กำไรต่อใบสมัคร (บาท)</th><th>กันคนที่จะเป็นหนี้เสีย</th><th>ปฏิเสธคนที่จะจ่ายครบ</th><th>เดือนที่ผ่าน KPI ครบ</th></tr>")
+            b.append("<div class=wide><table><tr><th>เจ้าหน้าที่</th><th>สินเชื่อที่เป็นหนี้เสีย</th><th>คนสุจริตที่เป็นหนี้เสีย</th><th>เงินที่สูญต่อเงินปล่อยกู้</th><th>กำไรต่อใบสมัคร (บาท)</th><th>กันคนที่จะเป็นหนี้เสีย</th><th>ปฏิเสธคนที่จะจ่ายครบ</th><th>เดือนที่ผ่าน KPI ครบ</th><th>คนสุจริตที่ได้กู้และผ่อนได้ดี</th><th>ยอดปล่อยกู้ต่อใบสมัคร (บาท)</th></tr>")
             for r in table:
                 b.append(f'<tr><td>{officer(r)}</td><td>{r["default_rate"]:.1%} ({r["default_rate_min"]:.1%}–{r["default_rate_max"]:.1%})</td><td>{r["default_rate_honest"]:.1%}</td><td>{r["credit_loss_rate"]:.1%}</td>'
-                         f'<td>{r["profit_thb_per_case"]:,.0f}</td><td>{r["bad_payers_refused_rate"]:.1%}</td><td>{r["good_payers_refused_rate"]:.1%}</td><td>{format(r["kpi_all_met_rate"], ".0%") if "kpi_all_met_rate" in r else "–"}</td></tr>')
+                         f'<td>{r["profit_thb_per_case"]:,.0f}</td><td>{r["bad_payers_refused_rate"]:.1%}</td><td>{r["good_payers_refused_rate"]:.1%}</td><td>{format(r["kpi_all_met_rate"], ".0%") if "kpi_all_met_rate" in r else "–"}</td><td>{format(r["good_customers_served_rate"], ".1%") if "good_customers_served_rate" in r else "–"}</td><td>{format(r["lent_thb_per_case"], ",.0f") if "lent_thb_per_case" in r else "–"}</td></tr>')
             b.append("</table></div>")
         lines = []
         for r in table[-2:]:

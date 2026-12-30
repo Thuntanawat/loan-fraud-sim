@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA_SQL = Path(__file__).with_name("schema.sql")
-SCHEMA_VERSION = 6  # PRAGMA user_version
+SCHEMA_VERSION = 7  # PRAGMA user_version
 BKK = timezone(timedelta(hours=7))
 HIDDEN_PREFIXES = ("truth_", "kn_", "post_")
 # Keys that must never appear in a record the officer can see.
@@ -73,6 +73,7 @@ DECISION = {
     "requested_checks": "requested_checks", "approved_amount": "approved_amount",
     "fraud_score": "fraud_score", "score_threshold": "score_threshold", "top_features": "top_features",
     "requested_documents": "requested_documents", "metrics.cash_surplus_ratio": "cash_surplus_ratio",
+    "approved_terms": "approved_terms",
 }
 REASON = {k: k for k in ("code", "effect", "message_th", "metric", "value", "threshold", "config_key")}
 TRUTH = {
@@ -88,23 +89,25 @@ TRUTH = {
     "true_altered_documents": "true_altered_documents",
 }
 REPAYMENT = {k: k for k in ("application_id", "statuses", "months_paid", "defaulted", "default_month",
-                            "outstanding_thb", "recovered_thb", "known_at", "collateral_outcome")}
+                            "outstanding_thb", "recovered_thb", "known_at", "collateral_outcome", "disbursed_thb",
+                            "second_part_released")}
 FALSIFICATION = {
     "item": "item", "is_document": "is_document", "method": "method", "fraud_type": "fraud_type",
     "declared": "declared", "actual": "actual", "certain": "certain", "gap": "gap",
     "detection": "detection_json", "signals": "signals_json", "summary_th": "summary_th",
 }
 JSON_COLUMNS = {"collateral_attributes", "fields_json", "findings_json", "requested_checks",
-                "requested_documents", "top_features", "tactics", "true_altered_documents"}
+                "requested_documents", "top_features", "tactics", "true_altered_documents",
+                "approved_terms"}
 OUTCOME = {k: k for k in ("eligible_on_truth", "would_default", "default_type", "defaulted",
-                          "credit_loss_thb", "kept_thb", "profit_thb")}
+                          "credit_loss_thb", "kept_thb", "profit_thb", "offer_accepted")}
 # Columns added after 0.1, by table: older files may hold these values in extra_json.
 LATER_COLUMNS = {
     "obs_application": ("household_size", "declared_monthly_expenses", "months_at_address", "economy_phase",
                         "recession", "income_index", "cost_index", "fuel_index", "aid_per_adult",
                         "referral_type", "referrer_id", "months_held", "acquired_from"),
-    "post_repayment": ("collateral_outcome",),
-    "obs_decision": ("requested_documents", "cash_surplus_ratio"),
+    "post_repayment": ("collateral_outcome", "disbursed_thb", "second_part_released"),
+    "obs_decision": ("requested_documents", "cash_surplus_ratio", "approved_terms"),
     "truth_label": ("tactics", "true_monthly_expenses", "true_household_aid", "true_income_shock",
                     "true_financial_pressure", "true_ring_id", "true_transfer_status", "true_altered_documents"),
     "truth_outcome": tuple(OUTCOME),

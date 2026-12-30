@@ -114,7 +114,8 @@ class LoanSim:
             result, findings = "inconclusive", {}
         else:
             result, findings = getattr(self, "_check_" + check_type)(rec, spec, rng)
-            rec["settled"][check_type] = (result, findings)
+            if result != "inconclusive":
+                rec["settled"][check_type] = (result, findings)
         return {"verification_id": f"VER-{rng.getrandbits(48):012x}", "application_id": application_id,
                 "check_type": check_type, "round": round_no, "completed_at": at.isoformat(timespec="seconds"),
                 "result": result, "findings": copy.deepcopy(findings), "cost_thb": spec["cost"]}
@@ -124,18 +125,43 @@ class LoanSim:
         rec = self._records[application_id]
         w = self.cfg["world"]
         rate = w["fraud_supply_doc_rate"] if rec["truth"]["is_fraud"] else w["honest_supply_doc_rate"]
-        return [self._document(t, rec["app"], rec["truth"], rec["hidden"]) for t in doc_types
+        docs = [self._document(t, rec["app"], rec["truth"], rec["hidden"]) for t in doc_types
                 if self._rng.random() < rate and not (t == "salary_slip" and rec["hidden"]["no_slip"])]
+        if "income_issuer_check" in self.cfg["checks"]:
+            rec["hidden"].setdefault("supplied", []).extend(d["doc_type"] for d in docs)
+        return docs
 
-    def repay(self, application_id):
+    def repay(self, application_id, loan=None):
         """ผลหลังอนุมัติ คืน (performance, hidden) (profile v3 ขึ้นไป)
 
+        loan = เงื่อนไขอื่นจาก loan_terms (v6) ไม่ใส่ = ตามที่ขอ
         เรียกกับใบที่ถูกปฏิเสธได้ด้วย เพื่อรู้ว่าถ้าอนุมัติจะเป็นอย่างไร ห้ามส่ง hidden หรือผลของใบที่ถูกปฏิเสธให้เจ้าหน้าที่
         """
         if self._economy is None:
             raise ValueError("config นี้ไม่มีการผ่อนชำระ ใช้ profile v3")
+        if loan is not None:
+            self._need_offers()
         rec = self._records[application_id]
-        return simulate(rec["app"], rec["truth"], rec["hidden"]["plan"], self._economy, self.cfg, self.seed)
+        return simulate(rec["app"], rec["truth"], rec["hidden"]["plan"], self._economy, self.cfg, self.seed, loan)
+
+    def _need_offers(self):
+        if "offers" not in self.cfg:
+            raise ValueError("config นี้ไม่มีข้อเสนอวงเงินอื่น ใช้ profile v6")
+
+    def respond_to_offer(self, application_id, loan):
+        """ผู้กู้ตอบข้อเสนอ คืน "accept" หรือ "decline"
+
+        แต่ละใบมีสัดส่วนต่ำสุดที่รับได้ค่าเดียว ข้อเสนอที่ดีกว่าจึงไม่ถูกปฏิเสธถ้าข้อเสนอที่แย่กว่าถูกรับ
+        """
+        self._need_offers()
+        rec, o = self._records[application_id], self.cfg["offers"]
+        split = loan.get("disbursement")
+        worth = split["first_amount"] + o["second_part_weight"] * split["second_amount"] if split else loan["requested_amount"]
+        plan = rec["hidden"]["plan"]
+        mean = o["min_share"]["vehicle_ring" if "vehicle_ring" in plan else "fraud" if plan else "honest"]
+        mean -= o["pressure_effect"] * rec["truth"]["true_financial_pressure"]
+        floor = min(1, random.Random(f"{self.seed}-{application_id}-offer").gauss(mean, o["min_share_sd"]))
+        return "accept" if worth >= floor * rec["app"]["loan"]["requested_amount"] else "decline"
 
     # ---------- checkpoint ----------
 
@@ -790,6 +816,18 @@ class LoanSim:
             spec = {**spec, "sens": self.cfg["fraud"]["avoid_ring_visit_sens"]}
         other_user = self._noisy("nominee_borrower" in t["fraud_types"], spec, rng)
         return ("fail" if unseen or other_user else "pass"), {"collateral_seen": not unseen, "borrower_is_user": not other_user, **extra}
+
+    def _check_income_issuer_check(self, rec, spec, rng):
+        """ถามผู้ออกเอกสารรายได้ พบเอกสารที่ถูกแก้หรือทำขึ้น แต่ไม่พบผู้ออกที่ร่วมมือหรือรายได้ที่สร้างไว้ล่วงหน้า"""
+        hidden = rec["hidden"]
+        shown = {d["doc_type"] for d in rec["app"]["documents"]} | set(hidden.get("supplied", ()))
+        if not shown & set(INCOME_DOCS):
+            return "inconclusive", {}   # ยังไม่มีเอกสารให้ถาม
+        false = {d["doc_type"] for d in hidden.get("altered", ())} & set(INCOME_DOCS)
+        if "employer_collusion" in hidden["plan"]:
+            false.discard("salary_slip")   # นายจ้างที่ร่วมมือยืนยันให้
+        bad = self._noisy(bool(false), spec, rng)
+        return ("fail" if bad else "pass"), {"document_confirmed": not bad}
 
     def _check_previous_owner_check(self, rec, spec, rng):
         """ถามเจ้าของเดิมว่าขายหรือยกให้ผู้กู้จริงหรือไม่ ขบวนการที่เตรียมมาดีซักซ้อมเจ้าของเดิมไว้"""

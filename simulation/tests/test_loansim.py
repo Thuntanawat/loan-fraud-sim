@@ -8,12 +8,12 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from loansim import BaselineOfficer, LoanSim, assess, describe_falsification, fraud_types, load_config, process_application, run_batch
+from loansim import BaselineOfficer, LoanSim, assess, describe_falsification, fraud_types, load_config, loan_terms, process_application, run_batch
 from loansim.codes import CHECK_TYPES, COLLATERAL_TYPES, FRAUD_TYPES, FRAUD_TYPES_V2, FRAUD_TYPES_V3, FRAUD_TYPES_V5, MESSAGES
 from loansim.finance import installment, irr
 
 
-@pytest.fixture(scope="module", params=[None, "v2", "v2_1", "v3", "v4", "v5"])
+@pytest.fixture(scope="module", params=[None, "v2", "v2_1", "v3", "v4", "v5", "v6"])
 def batch(request):
     data = run_batch(1500, 0.4, BaselineOfficer, load_config(profile=request.param), seed=3)
     data["fraud_types"] = fraud_types(load_config(profile=request.param))
@@ -153,7 +153,7 @@ def test_assess_reports_policy_without_fraud_verdict():
     assert set(a) == {"metrics", "policy_failures", "signals", "adverse", "missing_documents"}
 
 
-@pytest.mark.parametrize("profile", [None, "v2", "v2_1", "v3", "v4", "v5"])
+@pytest.mark.parametrize("profile", [None, "v2", "v2_1", "v3", "v4", "v5", "v6"])
 def test_checkpoint_resumes_exactly(profile):
     cfg = load_config(profile=profile)
     cfg["world"]["retention"] = 200     # ให้มีการลืมใบเก่าทั้งก่อนและหลัง checkpoint
@@ -422,7 +422,7 @@ def describe(sim, manipulations, checks=()):
 def test_every_fraud_application_is_explained():
     """ทุกใบทุจริตต้องบอกได้ว่าอะไรเท็จ และทุกกลโกงต้องมีรายการของตัวเอง"""
     from loansim.falsification import GAPS, ITEMS, METHODS
-    for profile in ("v2_1", "v3", "v5"):
+    for profile in ("v2_1", "v3", "v5", "v6"):
         cfg, seen = load_config(profile=profile), set()
         sim = LoanSim(cfg, 1)
         for kind in fraud_types(cfg):
@@ -588,3 +588,101 @@ def test_ring_plans_combine_with_every_other_type():
             for c in truth.get("true_altered_documents", ()):
                 assert (c["doc_type"], c["method"]) in {(i["item"], i["method"]) for i in items}
             sim.repay(app["application_id"])
+
+
+# ---------- v6: ข้อเสนอวงเงินอื่น และการยืนยันเอกสารรายได้ ----------
+
+def v6(seed):
+    return LoanSim(load_config(profile="v6"), seed)
+
+
+def test_offers_need_v6():
+    sim = LoanSim(load_config(profile="v5"))
+    app, _ = sim.honest_application()
+    loan, i = loan_terms(app, app["loan"]["requested_amount"]), app["application_id"]
+    for call in (lambda: sim.repay(i, loan), lambda: sim.respond_to_offer(i, loan), lambda: sim.verify(i, "income_issuer_check")):
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_loan_terms():
+    app, _ = v6(1).honest_application()
+    ask = app["loan"]["requested_amount"]
+    assert loan_terms(app, ask) == app["loan"]
+    half, split = loan_terms(app, ask // 2), loan_terms(app, ask, ask // 2, 3)
+    assert (half["term_months"], half["annual_rate"]) == (app["loan"]["term_months"], app["loan"]["annual_rate"])
+    assert half["monthly_installment"] == pytest.approx(app["loan"]["monthly_installment"] / 2, abs=2)
+    d, rate, balance = split["disbursement"], split["annual_rate"] / 12, ask // 2
+    for m in range(split["term_months"]):   # ผ่อนครบตามตารางแล้วหนี้ต้องหมด
+        balance = balance * (1 + rate) - (d["first_installment"] if m < 3 else d["second_installment"])
+        balance += d["second_amount"] if m == 2 else 0
+    assert abs(balance) < 200
+    for bad in ((ask + 1000,), (0,), (ask, ask, 3), (ask, ask // 2), (ask, ask // 2, 0)):
+        with pytest.raises(ValueError):
+            loan_terms(app, *bad)
+
+
+def test_smaller_loan_never_makes_the_same_borrower_worse():
+    sim = v6(2)
+    better = 0
+    for k in range(1200):
+        app, truth = sim.honest_application() if k % 3 else [x[0] for x in sim.fraud_applications(plan("strategic_default", 0.5))]
+        i, ask = app["application_id"], app["loan"]["requested_amount"]
+        full, small = sim.repay(i), sim.repay(i, loan_terms(app, ask * 0.6))
+        assert sim.repay(i, loan_terms(app, ask)) == full == sim.repay(i)
+        assert small[0]["months_paid"] >= full[0]["months_paid"] or not full[0]["defaulted"]
+        assert not (small[0]["defaulted"] and not full[0]["defaulted"])
+        better += full[0]["defaulted"] and not small[0]["defaulted"]
+        if truth["is_fraud"]:   # เจตนาไม่เปลี่ยนตามวงเงิน
+            assert small[0]["defaulted"] and small[0]["months_paid"] <= 3   # intensity 0.5 = ตั้งใจจ่าย 3 งวด
+    assert better > 10
+
+
+def test_second_part_only_after_on_time_payments():
+    sim = v6(3)
+    seen = set()
+    for k in range(900):
+        app, _ = sim.honest_application() if k % 2 else [x[0] for x in sim.fraud_applications(plan("strategic_default", 1.0))]
+        ask = app["loan"]["requested_amount"]
+        p, h = sim.repay(app["application_id"], loan_terms(app, ask, ask / 2, 3))
+        on_time = p["statuses"].startswith("PPP")
+        assert p["second_part_released"] is on_time and p["disbursed_thb"] == (ask if on_time else ask / 2)
+        if p["defaulted"]:
+            assert h["kept_thb"] <= p["disbursed_thb"]
+        seen.add((k % 2, on_time))
+    assert len(seen) == 4
+    assert sim.repay(app["application_id"])[0]["second_part_released"] is None
+
+
+def test_offer_answers_are_fixed_and_monotonic():
+    sim = v6(4)
+    rate = {}
+    for kind in ("honest", "fraud"):
+        yes = dict.fromkeys((1.0, 0.8, 0.6, 0.4), 0)
+        for _ in range(600):
+            app, _ = sim.honest_application() if kind == "honest" else [x[0] for x in sim.fraud_applications(plan("income_inflation"))]
+            i, ask = app["application_id"], app["loan"]["requested_amount"]
+            answers = [sim.respond_to_offer(i, loan_terms(app, ask * s)) for s in yes]
+            assert answers == [sim.respond_to_offer(i, loan_terms(app, ask * s)) for s in yes] == sorted(answers)
+            for s, a in zip(yes, answers):
+                yes[s] += a == "accept"
+        rate[kind] = yes
+        assert yes[1.0] == 600 > yes[0.8] > yes[0.6] > yes[0.4] > 0
+    assert abs(rate["honest"][0.6] - rate["fraud"][0.6]) < 0.35 * 600   # คำตอบไม่ใช่เฉลย
+
+
+def test_issuer_check_finds_false_papers_but_not_collusion():
+    sim = v6(5)
+    def fails(manipulations):
+        n = hit = 0
+        for _ in range(500):
+            app, _ = sim.honest_application() if not manipulations else [x[0] for x in sim.fraud_applications(manipulations)]
+            v = sim.verify(app["application_id"], "income_issuer_check")
+            if v["result"] != "inconclusive":
+                n += 1
+                hit += v["findings"]["document_confirmed"] is False
+        return hit / n
+    forged = plan("income_inflation", 0.8) + plan("document_forgery", 1.0)
+    assert fails(forged) > 0.75
+    for quiet in ([], plan("employer_collusion"), plan("staged_income"), plan("income_inflation")):
+        assert fails(quiet) < 0.06

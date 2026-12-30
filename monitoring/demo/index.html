@@ -106,12 +106,17 @@ footer{background:var(--plane);padding:24px 0 48px;margin-top:32px}footer li{mar
 <section class="w" id="leak"><div class="lh"><div><h2 id="phead">เส้นทางของเคสทุจริต</h2><p class="dim" id="pnote"></p></div>
 <div class="lh"><label>แสดง<select id="side2"><option value="both">หลุดและถูกหยุด</option><option value="slip">เฉพาะที่หลุด</option><option value="stop">เฉพาะที่ถูกหยุด</option></select></label><label>เรียงตาม<select id="by"><option value="n">จำนวนเคส</option><option value="amt">วงเงิน</option></select></label></div></div>
 <div class="cols"><div class="stage"><svg id="pg" height="560" role="img" aria-label="แผนภาพเส้นทางทุจริตที่หลุดและที่ถูกหยุด รายละเอียดอยู่ในรายการข้างกัน"></svg></div><ol id="plist"></ol></div></section>
+<section class="w" id="sales" hidden><h2>ยอดปล่อยกู้และคุณภาพลูกค้า</h2><p id="sanote"></p>
+<div id="sac"><p class="dim" id="sacn"></p><table id="sact" class="stack wide"></table></div>
+<h3>ในการรันที่แสดงอยู่</h3><p class="dim">นับทุกเคส แบ่งเป็น 4 ช่วงเท่า ๆ กัน ผลการผ่อนเป็นเฉลยของระบบจำลอง</p><table id="saq" class="stack wide"></table>
+<div class="key"><span><i style="background:var(--off)"></i>สุจริตที่ได้กู้และผ่อนได้ดี</span><span><i style="background:var(--cust)"></i>หนี้เสียในสินเชื่อที่อนุมัติ</span><span><i style="background:var(--hon)"></i>สุจริตที่ถูกคิดว่าทุจริต</span></div>
+<svg id="sal" class="ln" tabindex="0" role="img" aria-label="กราฟเส้นคุณภาพลูกค้าตามเวลา ค่ารายช่วงอยู่ในตารางด้านบน"></svg></section>
 <section class="w" id="goal" hidden><h2>เจ้าหน้าที่ทำได้ตาม KPI ไหม</h2><p id="kpnote"></p>
 <p class="dim">นับทุกเคสของการรันนี้ แบ่งเป็นช่วงละราว 3,000 ใบ เป้าทั้งหมดเป็นค่าที่ Claude สมมติขึ้น ไม่ใช่เป้าของบริษัทจริง ค่าที่แสดงคิดจากเฉลย เจ้าหน้าที่เห็นแค่ค่าที่ตัวเองประเมิน</p>
 <table id="kptab" class="stack wide"></table>
 <div class="key"><span>เส้นประ = เป้า</span><span>พื้นสีเทา = ช่วงที่ตก KPI</span></div><div id="kpl"></div>
 <p id="kpal"></p>
-<div id="kpc"><h3>ถ้าไม่ปรับตัวตาม KPI ผลต่างกันไหม</h3><p class="dim" id="kpcn"></p><table id="kpct" class="stack wide"></table></div>
+<div id="kpc"><h3 id="kpch"></h3><p class="dim" id="kpcn"></p><table id="kpct" class="stack wide"></table></div>
 <details><summary>ดูรายช่วงเป็นตาราง</summary><div class="scroll"><table id="kpall"></table></div></details></section>
 <section class="w" id="ring" hidden><h2>ขบวนการให้ยืมรถไปหลอกจำนำ</h2><p id="rgnote"></p>
 <p class="dim">นับทุกเคสของการรันนี้ เป็นเฉลยของระบบจำลอง เจ้าหน้าที่ไม่เห็นว่าใบไหนอยู่ในขบวนการเดียวกัน ชื่อขบวนการและผู้แนะนำเป็นรหัสสมมติ</p>

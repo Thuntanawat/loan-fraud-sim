@@ -6,7 +6,7 @@ DEFAULTS = {
     "seed": 20261228,
     "learn_from": "",                 # learned.json or checkpoint.json of an earlier run: its agents carry on here
     "environment": "auto",            # auto | loansim | standin
-    "world": "v5",                    # loansim only: v5 = v4 plus rings that lend vehicles to be pledged, v4 = v3 where every forged document leaves a trace, v3 = v2_1 with an economy that moves and loans that are repaid or not
+    "world": "v6",                    # loansim only: v6 = v5 plus smaller offers and a check with the issuer of income documents, v5 = v4 plus rings that lend vehicles to be pledged, v4 = v3 where every forged document leaves a trace, v3 = v2_1 with an economy that moves and loans that are repaid or not
                                       # (v3_normal, v3_current, v3_recession hold one phase), v1 = first ten fraud types, v2 = patterns across applications too,
                                       # v2_1 = v2 with two giveaways of the simulator removed
     "honest_share": 0.7,              # GUESS: share of traffic that is honest
@@ -44,7 +44,7 @@ DEFAULTS = {
         },
     },
     "officer": {
-        "kind": "adaptive",           # adaptive (version 6) | prudent (version 5) | preventive (version 4) | rewarded (version 3) | rules (version 2) | score (version 1)
+        "kind": "growing",            # growing (version 7) | adaptive (version 6) | prudent (version 5) | preventive (version 4) | rewarded (version 3) | rules (version 2) | score (version 1)
         # Reward in points, paid when an audit reveals the truth.
         "reward_blocked": 1.0,        # for every fraud refused
         "cost_honest_refused": 0.5,   # GUESS: for every eligible honest applicant refused as a suspect
@@ -66,8 +66,10 @@ DEFAULTS = {
         "max_good_payers_refused": 0.10,  # GUESS: share of good payers it may turn away for this reason
         "probe_rate": 0.05,           # GUESS: share of such refusals approved after all, to go on learning
         "kpi": {                      # version 6: targets of the officer, all GUESSES
+            "max_false_suspicion": 0.05,     # version 7: of eligible honest applicants, the share refused as suspected fraud
+            "min_good_customers_served": 0.55,      # version 7: of all honest applicants, the share who got a loan and paid it
             "max_fraud_slipped": 0.14,      # of all fraud, the share approved
-            "max_good_turned_away": 0.20,   # of all eligible honest applicants, the share refused for any reason of the officer's
+            "max_good_turned_away": 0.20,   # steers the version 6 officer only: of all eligible honest applicants, the share refused for any reason of the officer's
             "max_bad_debt": 0.15,           # of approved loans, the share in default within loan_watch_months
             "windows": 3,             # judged on this many windows of window_cases together, about a month
             "steer": True,            # False: the same officer that never changes its way of working, to see what that is worth
@@ -86,6 +88,21 @@ DEFAULTS = {
         "sharper": {                  # version 6: these replace the settings of the same name above
             "first_checks": ["identity_check", "income_crosscheck", "employer_callback", "previous_owner_check"],   # cheap ones, on every case
             "trees": 100, "trees_depth": 5, "trees_cuts": 32, "trees_sample": 0.8, "trees_rate": 0.1, "trees_memory": 8000,
+        },
+        "growth": {                   # version 7: more good customers, fewer wrongly suspected, fewer bad debts. All GUESSES
+            "max_false_alarm_rate": 0.06,   # replaces the 10% above for this officer
+            "max_extra_checks": 4,
+            "cost_good_payer_refused": 0.06, "max_good_payers_refused": 0.20,     # stricter on doubtful payers than before
+            "first_checks": ["identity_check", "income_crosscheck", "employer_callback", "previous_owner_check", "income_issuer_check"],
+            "smaller_loans": True,
+            "least_share": 0.4,       # no offer below this share of the request
+            "cut_below": 0.5,         # over the ordinary limits: an offer only if the fraud score is below this share of its limit
+            "fraud_in_default": True,       # the default risk also knows the fraud score
+            "risk_offers": False,      # a smaller loan also for somebody who would probably not manage the full one
+            "cut_risk": 0.5,          # and a smaller loan must bring the default risk this far below its limit
+            "second_look": True,      # the remaining checks before refusing somebody on suspicion
+            "look_from": 0.6,         # from this share of the fraud limit
+            "look_to": 0.9,           # up to this fraud score, above which another check would change nothing
         },
         "loans_before_refusing": 600,
         "trees_every_loans": 1000,
